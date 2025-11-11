@@ -6,6 +6,7 @@ import Clients from './pages/Clients';
 import Inspections from './pages/Inspections';
 import InspectionForm from './pages/InspectionForm';
 import SignaturePage from './pages/SignaturePage';
+import CarrierManagement from './pages/CarrierManagement';
 import './App.css';
 
 function Navigation() {
@@ -49,6 +50,11 @@ function Navigation() {
               Inspections
             </Link>
           </li>
+          <li>
+            <Link to="/carriers" className={isActive('/carriers') ? 'active' : ''}>
+              Carriers
+            </Link>
+          </li>
         </ul>
       </div>
     </nav>
@@ -68,6 +74,7 @@ function App() {
             <Route path="/clients" element={<Clients />} />
             <Route path="/inspections" element={<Inspections />} />
             <Route path="/inspections/:id/form" element={<InspectionForm />} />
+            <Route path="/carriers" element={<CarrierManagement />} />
             <Route path="/sign/:appraisalId" element={<SignaturePage />} />
           </Routes>
         </main>
