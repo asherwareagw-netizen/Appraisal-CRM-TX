@@ -125,6 +125,31 @@ router.put('/:id', async (req, res) => {
   }
 });
 
+router.post('/:id/sign', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { signature_name, signature_data } = req.body;
+    
+    await pool.query(`
+      UPDATE appraisals
+      SET demand_letter_signed_date = CURRENT_TIMESTAMP,
+          status = 'demand_signed'
+      WHERE id = $1
+    `, [id]);
+    
+    await pool.query(`
+      UPDATE documents
+      SET is_signed = true, signed_date = CURRENT_TIMESTAMP
+      WHERE appraisal_id = $1 AND document_type = 'demand_letter'
+    `, [id]);
+    
+    res.json({ success: true, message: 'Document signed successfully' });
+  } catch (error) {
+    console.error('Error signing document:', error);
+    res.status(500).json({ error: 'Failed to sign document' });
+  }
+});
+
 router.delete('/:id', async (req, res) => {
   try {
     const { id } = req.params;

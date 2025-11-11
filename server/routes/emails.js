@@ -1,6 +1,7 @@
 import express from 'express';
 import { pool } from '../db.js';
 import { sendEmail } from '../services/emailService.js';
+import { generateDemandLetterPDF } from './documents.js';
 
 const router = express.Router();
 
@@ -22,15 +23,75 @@ router.post('/send', async (req, res) => {
   const client = await pool.connect();
   
   try {
-    const { appraisal_id, to_email, subject, body, email_type } = req.body;
+    const { appraisal_id, to_email, subject, email_type } = req.body;
     
     const fromEmail = process.env.SMTP_FROM_EMAIL || 'onboarding@resend.dev';
+    
+    let pdfAttachment = null;
+    let emailBody = '';
+    
+    if (email_type === 'demand_letter') {
+      const { pdfBuffer, data } = await generateDemandLetterPDF(appraisal_id);
+      
+      pdfAttachment = {
+        filename: `demand_letter_${appraisal_id}.pdf`,
+        content: pdfBuffer.toString('base64'),
+      };
+      
+      const signatureUrl = `${process.env.REPLIT_DEV_DOMAIN || 'http://localhost:5000'}/sign/${appraisal_id}`;
+      
+      emailBody = `
+        <html>
+          <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+            <h2 style="color: #2563eb;">Appraisal Demand Letter - Signature Required</h2>
+            
+            <p>Dear ${data.first_name} ${data.last_name},</p>
+            
+            <p>Please find attached your appraisal demand letter for the property located at:</p>
+            <p style="margin-left: 20px;"><strong>${data.property_address}, ${data.property_city}, ${data.property_state} ${data.property_zip}</strong></p>
+            
+            <p><strong>Next Steps:</strong></p>
+            <ol>
+              <li>Review the attached demand letter PDF</li>
+              <li>Click the link below to digitally sign the document</li>
+              <li>We will submit the signed demand to your insurance carrier</li>
+            </ol>
+            
+            <p style="margin: 30px 0;">
+              <a href="${signatureUrl}" 
+                 style="background-color: #2563eb; color: white; padding: 12px 24px; text-decoration: none; border-radius: 5px; display: inline-block;">
+                Sign Demand Letter Online
+              </a>
+            </p>
+            
+            <p><strong>Policy Information:</strong></p>
+            <ul style="list-style: none; padding-left: 0;">
+              <li>Insurance Company: ${data.insurance_company || 'N/A'}</li>
+              <li>Policy Number: ${data.policy_number || 'N/A'}</li>
+              <li>Claim Number: ${data.claim_number || 'N/A'}</li>
+            </ul>
+            
+            <p>If you have any questions, please don't hesitate to contact us.</p>
+            
+            <p>Best regards,<br>Your Appraisal Team</p>
+          </body>
+        </html>
+      `;
+      
+      await client.query(`
+        INSERT INTO documents (appraisal_id, document_type, file_name, file_path, file_size, mime_type)
+        VALUES ($1, 'demand_letter', $2, $3, $4, 'application/pdf')
+      `, [appraisal_id, `demand_letter_${appraisal_id}.pdf`, `/documents/demand_letter_${appraisal_id}.pdf`, pdfBuffer.length]);
+    } else {
+      emailBody = req.body.body || 'Email body';
+    }
     
     const emailResult = await sendEmail({
       to: to_email,
       subject,
-      body,
-      fromEmail
+      body: emailBody,
+      fromEmail,
+      attachments: pdfAttachment ? [pdfAttachment] : []
     });
     
     await client.query('BEGIN');
@@ -44,8 +105,8 @@ router.post('/send', async (req, res) => {
          RETURNING *`;
     
     const insertParams = emailResult.success
-      ? [appraisal_id, email_type, fromEmail, to_email, subject, body, 'sent', emailResult.error || null, emailResult.messageId || null]
-      : [appraisal_id, email_type, fromEmail, to_email, subject, body, 'failed', emailResult.error || null, emailResult.messageId || null];
+      ? [appraisal_id, email_type, fromEmail, to_email, subject, emailBody, 'sent', emailResult.error || null, emailResult.messageId || null]
+      : [appraisal_id, email_type, fromEmail, to_email, subject, emailBody, 'failed', emailResult.error || null, emailResult.messageId || null];
     
     const result = await client.query(insertQuery, insertParams);
     

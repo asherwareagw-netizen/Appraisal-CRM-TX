@@ -5,6 +5,7 @@ import AppraisalDetail from './pages/AppraisalDetail';
 import Clients from './pages/Clients';
 import Inspections from './pages/Inspections';
 import InspectionForm from './pages/InspectionForm';
+import SignaturePage from './pages/SignaturePage';
 import './App.css';
 
 function Navigation() {
@@ -13,6 +14,12 @@ function Navigation() {
   const isActive = (path) => {
     return location.pathname === path || location.pathname.startsWith(path + '/');
   };
+  
+  const isSignaturePage = location.pathname.startsWith('/sign/');
+  
+  if (isSignaturePage) {
+    return null;
+  }
   
   return (
     <nav className="navbar">
@@ -61,6 +68,7 @@ function App() {
             <Route path="/clients" element={<Clients />} />
             <Route path="/inspections" element={<Inspections />} />
             <Route path="/inspections/:id/form" element={<InspectionForm />} />
+            <Route path="/sign/:appraisalId" element={<SignaturePage />} />
           </Routes>
         </main>
       </div>

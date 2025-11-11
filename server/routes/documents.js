@@ -5,6 +5,81 @@ import { format } from 'date-fns';
 
 const router = express.Router();
 
+export async function generateDemandLetterPDF(appraisal_id) {
+  return new Promise(async (resolve, reject) => {
+    try {
+      const appraisalResult = await pool.query(`
+        SELECT a.*, c.first_name, c.last_name, c.email, c.phone, c.address, c.city, c.state, c.zip_code,
+               c.insurance_company, c.policy_number, c.claim_number
+        FROM appraisals a
+        LEFT JOIN clients c ON a.client_id = c.id
+        WHERE a.id = $1
+      `, [appraisal_id]);
+      
+      if (appraisalResult.rows.length === 0) {
+        return reject(new Error('Appraisal not found'));
+      }
+      
+      const data = appraisalResult.rows[0];
+      const doc = new PDFDocument({ margin: 50 });
+      const chunks = [];
+      
+      doc.on('data', chunk => chunks.push(chunk));
+      doc.on('end', () => {
+        const pdfBuffer = Buffer.concat(chunks);
+        resolve({ pdfBuffer, data });
+      });
+      doc.on('error', reject);
+      
+      doc.fontSize(20).text('APPRAISAL DEMAND LETTER', { align: 'center' });
+      doc.moveDown();
+      
+      doc.fontSize(12);
+      doc.text(`Date: ${format(new Date(), 'MMMM dd, yyyy')}`);
+      doc.moveDown();
+      
+      doc.text('To:', { continued: false });
+      doc.text(data.insurance_company || 'Insurance Company');
+      doc.moveDown();
+      
+      doc.text('Re: Appraisal Demand', { underline: true });
+      doc.moveDown();
+      
+      doc.text(`Policy Number: ${data.policy_number || 'N/A'}`);
+      doc.text(`Claim Number: ${data.claim_number || 'N/A'}`);
+      doc.text(`Insured: ${data.first_name} ${data.last_name}`);
+      doc.text(`Property Address: ${data.property_address}, ${data.property_city}, ${data.property_state} ${data.property_zip}`);
+      doc.text(`Date of Loss: ${data.loss_date ? format(new Date(data.loss_date), 'MMMM dd, yyyy') : 'N/A'}`);
+      doc.text(`Loss Type: ${data.loss_type || 'N/A'}`);
+      doc.moveDown();
+      
+      doc.text('Dear Claims Representative,', { continued: false });
+      doc.moveDown();
+      
+      const demandText = `This letter serves as a formal demand for appraisal pursuant to the appraisal provision contained in the above-referenced insurance policy. Due to a disagreement regarding the amount of loss, we are invoking our right to appraisal under the policy terms.
+
+As required by the policy, each party shall select a competent and impartial appraiser. The two appraisers shall then select an umpire. If the appraisers cannot agree on an umpire within 15 days, either party may request that a judge select an umpire.
+
+Please confirm receipt of this demand and provide the name and contact information of your appointed appraiser within 20 days of the date of this letter.
+
+We look forward to resolving this matter through the appraisal process.`;
+      
+      doc.text(demandText, { align: 'justify' });
+      doc.moveDown(2);
+      
+      doc.text('Sincerely,');
+      doc.moveDown(3);
+      doc.text('_________________________________');
+      doc.text(`${data.first_name} ${data.last_name}`);
+      doc.text('Insured');
+      
+      doc.end();
+    } catch (error) {
+      reject(error);
+    }
+  });
+}
+
 router.get('/appraisal/:appraisalId', async (req, res) => {
   try {
     const { appraisalId } = req.params;

@@ -2,18 +2,24 @@ import { Resend } from 'resend';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
-export async function sendEmail({ to, subject, body, fromEmail = 'onboarding@resend.dev' }) {
+export async function sendEmail({ to, subject, body, fromEmail = 'onboarding@resend.dev', attachments = [] }) {
   try {
     if (!process.env.RESEND_API_KEY) {
       throw new Error('RESEND_API_KEY environment variable is not set');
     }
 
-    const { data, error } = await resend.emails.send({
+    const emailData = {
       from: fromEmail,
       to: [to],
       subject: subject,
       html: body,
-    });
+    };
+
+    if (attachments && attachments.length > 0) {
+      emailData.attachments = attachments;
+    }
+
+    const { data, error } = await resend.emails.send(emailData);
 
     if (error) {
       console.error('Resend API error:', error);
