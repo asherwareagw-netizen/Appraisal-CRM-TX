@@ -47,7 +47,10 @@ router.post('/send', async (req, res) => {
         content: pdfBuffer.toString('base64'),
       };
       
-      const signatureUrl = `${process.env.REPLIT_DEV_DOMAIN || 'http://localhost:5000'}/sign/${appraisal_id}?token=${signatureToken}`;
+      const baseUrl = process.env.REPLIT_DEV_DOMAIN 
+        ? `https://${process.env.REPLIT_DEV_DOMAIN}` 
+        : 'http://localhost:5000';
+      const signatureUrl = `${baseUrl}/sign/${appraisal_id}?token=${signatureToken}`;
       
       emailBody = `
         <html>

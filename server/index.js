@@ -28,6 +28,16 @@ app.use('/api/emails', emailRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/estimates', estimateRoutes);
 
+app.use((req, res, next) => {
+  if (!req.path.startsWith('/api')) {
+    const frontendUrl = process.env.REPLIT_DEV_DOMAIN 
+      ? `https://${process.env.REPLIT_DEV_DOMAIN}:5000${req.url}`
+      : `http://localhost:5000${req.url}`;
+    return res.redirect(frontendUrl);
+  }
+  next();
+});
+
 app.use((err, req, res, next) => {
   console.error(err.stack);
   res.status(500).json({ error: 'Something went wrong!' });
