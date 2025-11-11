@@ -203,9 +203,11 @@ router.post('/:id/sign', async (req, res) => {
       UPDATE appraisals
       SET demand_letter_signed_date = CURRENT_TIMESTAMP,
           status = 'demand_signed',
-          signature_token = NULL
+          signature_token = NULL,
+          signature_data = $2,
+          signature_name = $3
       WHERE id = $1
-    `, [id]);
+    `, [id, signature_data, signature_name]);
     
     await client.query(`
       UPDATE documents

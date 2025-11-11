@@ -10,7 +10,7 @@ export async function generateDemandLetterPDF(appraisal_id) {
     try {
       const appraisalResult = await pool.query(`
         SELECT a.*, c.first_name, c.last_name, c.email, c.phone, c.address, c.city, c.state, c.zip_code,
-               c.insurance_company, c.policy_number, c.claim_number
+               c.insurance_company, c.policy_number, c.claim_number, a.signature_data, a.signature_name
         FROM appraisals a
         LEFT JOIN clients c ON a.client_id = c.id
         WHERE a.id = $1
@@ -68,10 +68,23 @@ We look forward to resolving this matter through the appraisal process.`;
       doc.moveDown(2);
       
       doc.text('Sincerely,');
-      doc.moveDown(3);
-      doc.text('_________________________________');
-      doc.text(`${data.first_name} ${data.last_name}`);
+      doc.moveDown(1);
+      
+      if (data.signature_data) {
+        const signatureBuffer = Buffer.from(data.signature_data.replace(/^data:image\/\w+;base64,/, ''), 'base64');
+        doc.image(signatureBuffer, { width: 200, height: 60 });
+        doc.moveDown(0.5);
+      } else {
+        doc.moveDown(3);
+        doc.text('_________________________________');
+      }
+      
+      doc.text(`${data.signature_name || `${data.first_name} ${data.last_name}`}`);
       doc.text('Insured');
+      
+      if (data.demand_letter_signed_date) {
+        doc.text(`Date Signed: ${format(new Date(data.demand_letter_signed_date), 'MMMM dd, yyyy')}`);
+      }
       
       doc.end();
     } catch (error) {
