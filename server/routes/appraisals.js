@@ -125,28 +125,100 @@ router.put('/:id', async (req, res) => {
   }
 });
 
-router.post('/:id/sign', async (req, res) => {
+router.get('/:id/verify-token', async (req, res) => {
   try {
     const { id } = req.params;
-    const { signature_name, signature_data } = req.body;
+    const { token } = req.query;
     
-    await pool.query(`
+    if (!token) {
+      return res.status(401).json({ error: 'Token is required' });
+    }
+    
+    const result = await pool.query(`
+      SELECT a.*, c.first_name, c.last_name, c.email, c.phone, c.address, c.city, c.state, c.zip_code,
+             c.insurance_company, c.policy_number, c.claim_number
+      FROM appraisals a
+      LEFT JOIN clients c ON a.client_id = c.id
+      WHERE a.id = $1 AND a.signature_token = $2 AND a.demand_letter_signed_date IS NULL
+    `, [id, token]);
+    
+    if (result.rows.length === 0) {
+      return res.status(401).json({ error: 'Invalid or expired signature token' });
+    }
+    
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error('Error verifying token:', error);
+    res.status(500).json({ error: 'Failed to verify token' });
+  }
+});
+
+router.post('/:id/sign', async (req, res) => {
+  const client = await pool.connect();
+  
+  try {
+    const { id } = req.params;
+    const { token, signature_name, signature_data } = req.body;
+    
+    if (!token) {
+      return res.status(401).json({ error: 'Token is required' });
+    }
+    
+    await client.query('BEGIN');
+    
+    const verifyResult = await client.query(`
+      SELECT id, signature_token, demand_letter_signed_date
+      FROM appraisals
+      WHERE id = $1 AND signature_token = $2
+    `, [id, token]);
+    
+    if (verifyResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(401).json({ error: 'Invalid or expired signature token' });
+    }
+    
+    if (verifyResult.rows[0].demand_letter_signed_date) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Document has already been signed' });
+    }
+    
+    const documentCheck = await client.query(`
+      SELECT id FROM documents
+      WHERE appraisal_id = $1 AND document_type = 'demand_letter'
+    `, [id]);
+    
+    if (documentCheck.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Demand letter document not found' });
+    }
+    
+    await client.query(`
+      INSERT INTO signatures (appraisal_id, signer_name, signature_data, ip_address, user_agent)
+      VALUES ($1, $2, $3, $4, $5)
+    `, [id, signature_name, signature_data, req.ip || req.connection.remoteAddress, req.get('user-agent')]);
+    
+    await client.query(`
       UPDATE appraisals
       SET demand_letter_signed_date = CURRENT_TIMESTAMP,
-          status = 'demand_signed'
+          status = 'demand_signed',
+          signature_token = NULL
       WHERE id = $1
     `, [id]);
     
-    await pool.query(`
+    await client.query(`
       UPDATE documents
       SET is_signed = true, signed_date = CURRENT_TIMESTAMP
       WHERE appraisal_id = $1 AND document_type = 'demand_letter'
     `, [id]);
     
+    await client.query('COMMIT');
     res.json({ success: true, message: 'Document signed successfully' });
   } catch (error) {
+    await client.query('ROLLBACK');
     console.error('Error signing document:', error);
     res.status(500).json({ error: 'Failed to sign document' });
+  } finally {
+    client.release();
   }
 });
 

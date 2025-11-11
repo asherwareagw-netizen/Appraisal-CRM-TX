@@ -1,30 +1,46 @@
 import { useState, useEffect, useRef } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 
 function SignaturePage() {
   const { appraisalId } = useParams();
+  const [searchParams] = useSearchParams();
+  const token = searchParams.get('token');
   const [appraisal, setAppraisal] = useState(null);
   const [loading, setLoading] = useState(true);
   const [signing, setSigning] = useState(false);
   const [signed, setSigned] = useState(false);
+  const [error, setError] = useState(null);
   const [signatureName, setSignatureName] = useState('');
   const [agreementChecked, setAgreementChecked] = useState(false);
   const canvasRef = useRef(null);
   const [isDrawing, setIsDrawing] = useState(false);
 
   useEffect(() => {
+    if (!token) {
+      setError('Invalid or missing signature link. Please use the link from your email.');
+      setLoading(false);
+      return;
+    }
     fetchAppraisalDetails();
-  }, [appraisalId]);
+  }, [appraisalId, token]);
 
   const fetchAppraisalDetails = async () => {
     try {
-      const response = await fetch(`/api/appraisals/${appraisalId}`);
+      const response = await fetch(`/api/appraisals/${appraisalId}/verify-token?token=${token}`);
+      
+      if (!response.ok) {
+        setError('Invalid or expired signature link. Please contact support.');
+        setLoading(false);
+        return;
+      }
+      
       const data = await response.json();
       setAppraisal(data);
       setSignatureName(`${data.first_name} ${data.last_name}`);
       setLoading(false);
     } catch (error) {
       console.error('Error fetching appraisal:', error);
+      setError('Failed to load appraisal details. Please try again.');
       setLoading(false);
     }
   };
@@ -75,6 +91,7 @@ function SignaturePage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          token: token,
           signature_name: signatureName,
           signature_data: signatureData
         })
@@ -83,7 +100,8 @@ function SignaturePage() {
       if (response.ok) {
         setSigned(true);
       } else {
-        alert('Failed to submit signature. Please try again.');
+        const errorData = await response.json();
+        alert(errorData.error || 'Failed to submit signature. Please try again.');
       }
     } catch (error) {
       console.error('Error submitting signature:', error);
@@ -97,6 +115,18 @@ function SignaturePage() {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
         <div className="spinner"></div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div style={{ maxWidth: '600px', margin: '60px auto', padding: '40px', textAlign: 'center' }}>
+        <div style={{ fontSize: '48px', color: '#ef4444', marginBottom: '24px' }}>⚠</div>
+        <h1 style={{ color: '#ef4444', marginBottom: '16px' }}>Access Denied</h1>
+        <p style={{ fontSize: '16px', color: '#666', marginBottom: '24px' }}>
+          {error}
+        </p>
       </div>
     );
   }

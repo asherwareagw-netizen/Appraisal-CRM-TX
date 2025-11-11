@@ -156,6 +156,26 @@ export async function initializeDatabase() {
       )
     `);
     
+    await client.query(`
+      DO $$ BEGIN
+        ALTER TABLE appraisals ADD COLUMN IF NOT EXISTS signature_token VARCHAR(255) UNIQUE;
+      EXCEPTION
+        WHEN duplicate_column THEN NULL;
+      END $$;
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS signatures (
+        id SERIAL PRIMARY KEY,
+        appraisal_id INTEGER REFERENCES appraisals(id) ON DELETE CASCADE,
+        signer_name VARCHAR(255) NOT NULL,
+        signature_data TEXT NOT NULL,
+        ip_address VARCHAR(50),
+        user_agent TEXT,
+        signed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
     await client.query('COMMIT');
     console.log('Database initialized successfully');
   } catch (error) {

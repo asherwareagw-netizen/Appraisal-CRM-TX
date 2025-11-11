@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'crypto';
 import { pool } from '../db.js';
 import { sendEmail } from '../services/emailService.js';
 import { generateDemandLetterPDF } from './documents.js';
@@ -33,12 +34,20 @@ router.post('/send', async (req, res) => {
     if (email_type === 'demand_letter') {
       const { pdfBuffer, data } = await generateDemandLetterPDF(appraisal_id);
       
+      const signatureToken = crypto.randomBytes(32).toString('hex');
+      
+      await client.query(`
+        UPDATE appraisals
+        SET signature_token = $1
+        WHERE id = $2
+      `, [signatureToken, appraisal_id]);
+      
       pdfAttachment = {
         filename: `demand_letter_${appraisal_id}.pdf`,
         content: pdfBuffer.toString('base64'),
       };
       
-      const signatureUrl = `${process.env.REPLIT_DEV_DOMAIN || 'http://localhost:5000'}/sign/${appraisal_id}`;
+      const signatureUrl = `${process.env.REPLIT_DEV_DOMAIN || 'http://localhost:5000'}/sign/${appraisal_id}?token=${signatureToken}`;
       
       emailBody = `
         <html>
