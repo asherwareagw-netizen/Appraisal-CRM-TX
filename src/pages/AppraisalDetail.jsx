@@ -112,22 +112,31 @@ function AppraisalDetail() {
       return;
     }
     
+    const carrierEmail = prompt('Enter the insurance carrier email address:');
+    if (!carrierEmail) return;
+    
     try {
-      const response = await fetch(`/api/appraisals/${id}`, {
-        method: 'PUT',
+      const response = await fetch('/api/emails/send-to-carrier', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          submitted_to_carrier_date: new Date().toISOString(), 
-          status: 'submitted_to_carrier' 
+        body: JSON.stringify({
+          appraisal_id: id,
+          carrier_email: carrierEmail
         })
       });
 
+      const data = await response.json();
+
       if (response.ok) {
-        alert('Appraisal submitted to carrier');
+        alert('Signed demand letter submitted to carrier successfully! Insured has been CCed.');
         fetchAppraisalDetails();
+      } else {
+        const errorMsg = data.error || data.message || 'Failed to submit to carrier';
+        alert(`Submission failed: ${errorMsg}`);
       }
     } catch (error) {
       console.error('Error submitting to carrier:', error);
+      alert('An error occurred while submitting to carrier');
     }
   };
 
@@ -395,6 +404,7 @@ function AppraisalDetail() {
                     <th>File Name</th>
                     <th>Signed</th>
                     <th>Created</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -402,8 +412,25 @@ function AppraisalDetail() {
                     <tr key={doc.id}>
                       <td>{doc.document_type}</td>
                       <td>{doc.file_name}</td>
-                      <td>{doc.is_signed ? 'Yes' : 'No'}</td>
+                      <td>
+                        {doc.is_signed ? (
+                          <span className="badge badge-completed">Signed</span>
+                        ) : (
+                          <span className="badge badge-pending">Unsigned</span>
+                        )}
+                      </td>
                       <td>{new Date(doc.created_at).toLocaleDateString()}</td>
+                      <td>
+                        <a 
+                          href={`/api/documents/view/${id}/demand-letter`} 
+                          target="_blank" 
+                          rel="noopener noreferrer"
+                          className="btn btn-secondary"
+                          style={{ padding: '4px 12px', fontSize: '14px' }}
+                        >
+                          View PDF
+                        </a>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

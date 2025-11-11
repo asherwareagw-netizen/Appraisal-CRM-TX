@@ -1,5 +1,7 @@
 import express from 'express';
 import { pool } from '../db.js';
+import { sendEmail } from '../services/emailService.js';
+import { generateDemandLetterPDF } from './documents.js';
 
 const router = express.Router();
 
@@ -211,8 +213,76 @@ router.post('/:id/sign', async (req, res) => {
       WHERE appraisal_id = $1 AND document_type = 'demand_letter'
     `, [id]);
     
+    const appraisalData = await client.query(`
+      SELECT a.*, c.first_name, c.last_name, c.email
+      FROM appraisals a
+      LEFT JOIN clients c ON a.client_id = c.id
+      WHERE a.id = $1
+    `, [id]);
+    
+    const appraisal = appraisalData.rows[0];
+    
     await client.query('COMMIT');
-    res.json({ success: true, message: 'Document signed successfully' });
+    
+    const { pdfBuffer } = await generateDemandLetterPDF(id);
+    
+    const pdfAttachment = {
+      filename: `signed_demand_letter_${id}.pdf`,
+      content: pdfBuffer.toString('base64'),
+    };
+    
+    const emailBody = `
+      <html>
+        <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+          <h2 style="color: #10b981;">✓ Your Appraisal Demand Letter Has Been Signed</h2>
+          
+          <p>Dear ${appraisal.first_name} ${appraisal.last_name},</p>
+          
+          <p>Thank you for signing your appraisal demand letter. Please find the signed document attached to this email for your records.</p>
+          
+          <p><strong>Property Information:</strong></p>
+          <ul style="list-style: none; padding-left: 0;">
+            <li>Address: ${appraisal.property_address}, ${appraisal.property_city}, ${appraisal.property_state} ${appraisal.property_zip}</li>
+            <li>Loss Type: ${appraisal.loss_type || 'N/A'}</li>
+          </ul>
+          
+          <p><strong>Next Steps:</strong></p>
+          <ol>
+            <li>We will submit this signed demand letter to your insurance carrier</li>
+            <li>You will be copied on the email sent to the carrier</li>
+            <li>We'll notify you when the carrier selects their appraiser</li>
+          </ol>
+          
+          <p>If you have any questions, please don't hesitate to contact us.</p>
+          
+          <p>Best regards,<br>Your Appraisal Team</p>
+        </body>
+      </html>
+    `;
+    
+    const emailResult = await sendEmail({
+      to: appraisal.email,
+      subject: 'Your Signed Appraisal Demand Letter',
+      body: emailBody,
+      attachments: [pdfAttachment]
+    });
+    
+    const emailStatus = emailResult.success ? 'sent' : 'failed';
+    await pool.query(`
+      INSERT INTO emails (appraisal_id, email_type, from_email, to_email, subject, body, ${emailResult.success ? 'sent_date,' : ''} status, error_message, message_id)
+      VALUES ($1, 'signed_demand_copy', $2, $3, $4, $5, ${emailResult.success ? 'CURRENT_TIMESTAMP,' : ''} $6, $7, $8)
+    `, [id, 'onboarding@resend.dev', appraisal.email, 'Your Signed Appraisal Demand Letter', emailBody, emailStatus, emailResult.error || null, emailResult.messageId || null]);
+    
+    if (!emailResult.success) {
+      console.error('Failed to send signed copy to insured:', emailResult.error);
+      return res.status(500).json({ 
+        success: false, 
+        error: `Document signed but failed to email copy to insured: ${emailResult.error}`,
+        signed: true
+      });
+    }
+    
+    res.json({ success: true, message: 'Document signed successfully and copy sent to insured' });
   } catch (error) {
     await client.query('ROLLBACK');
     console.error('Error signing document:', error);

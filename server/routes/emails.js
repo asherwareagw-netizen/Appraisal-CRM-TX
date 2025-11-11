@@ -38,7 +38,12 @@ router.post('/send', async (req, res) => {
       
       await client.query(`
         UPDATE appraisals
-        SET signature_token = $1
+        SET signature_token = $1,
+            demand_letter_signed_date = NULL,
+            status = CASE 
+              WHEN status = 'demand_signed' THEN 'demand_sent'
+              ELSE status
+            END
         WHERE id = $2
       `, [signatureToken, appraisal_id]);
       
@@ -151,6 +156,111 @@ router.post('/send', async (req, res) => {
     await client.query('ROLLBACK');
     console.error('Error sending email:', error);
     res.status(500).json({ error: 'Failed to send email' });
+  } finally {
+    client.release();
+  }
+});
+
+router.post('/send-to-carrier', async (req, res) => {
+  const client = await pool.connect();
+  
+  try {
+    const { appraisal_id, carrier_email } = req.body;
+    
+    const appraisalResult = await client.query(`
+      SELECT a.*, c.first_name, c.last_name, c.email, c.insurance_company, c.policy_number, c.claim_number
+      FROM appraisals a
+      LEFT JOIN clients c ON a.client_id = c.id
+      WHERE a.id = $1
+    `, [appraisal_id]);
+    
+    if (appraisalResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Appraisal not found' });
+    }
+    
+    const data = appraisalResult.rows[0];
+    
+    if (!data.demand_letter_signed_date) {
+      return res.status(400).json({ error: 'Demand letter must be signed before submitting to carrier' });
+    }
+    
+    const { pdfBuffer } = await generateDemandLetterPDF(appraisal_id);
+    
+    const pdfAttachment = {
+      filename: `appraisal_demand_${appraisal_id}.pdf`,
+      content: pdfBuffer.toString('base64'),
+    };
+    
+    const emailBody = `
+      <html>
+        <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+          <h2 style="color: #2563eb;">Appraisal Demand Notice</h2>
+          
+          <p>Dear Claims Representative,</p>
+          
+          <p>Please find attached the signed appraisal demand letter for the following claim:</p>
+          
+          <p><strong>Policy Information:</strong></p>
+          <ul style="list-style: none; padding-left: 0;">
+            <li>Insurance Company: ${data.insurance_company || 'N/A'}</li>
+            <li>Policy Number: ${data.policy_number || 'N/A'}</li>
+            <li>Claim Number: ${data.claim_number || 'N/A'}</li>
+            <li>Insured: ${data.first_name} ${data.last_name}</li>
+          </ul>
+          
+          <p><strong>Property Information:</strong></p>
+          <ul style="list-style: none; padding-left: 0;">
+            <li>Address: ${data.property_address}, ${data.property_city}, ${data.property_state} ${data.property_zip}</li>
+            <li>Loss Type: ${data.loss_type || 'N/A'}</li>
+            <li>Loss Date: ${data.loss_date ? new Date(data.loss_date).toLocaleDateString() : 'N/A'}</li>
+          </ul>
+          
+          <p>As stated in the attached demand letter, please confirm receipt and provide the name and contact information of your appointed appraiser within 20 days.</p>
+          
+          <p>Best regards,<br>Appraisal Services</p>
+        </body>
+      </html>
+    `;
+    
+    const emailResult = await sendEmail({
+      to: carrier_email,
+      cc: data.email,
+      subject: `Appraisal Demand - Policy #${data.policy_number || data.claim_number}`,
+      body: emailBody,
+      attachments: [pdfAttachment]
+    });
+    
+    await client.query('BEGIN');
+    
+    const insertParams = emailResult.success
+      ? [appraisal_id, 'carrier_submission', 'onboarding@resend.dev', carrier_email, `Appraisal Demand - Policy #${data.policy_number || data.claim_number}`, emailBody, 'sent', emailResult.error || null, emailResult.messageId || null]
+      : [appraisal_id, 'carrier_submission', 'onboarding@resend.dev', carrier_email, `Appraisal Demand - Policy #${data.policy_number || data.claim_number}`, emailBody, 'failed', emailResult.error || null, emailResult.messageId || null];
+    
+    await client.query(`
+      INSERT INTO emails (appraisal_id, email_type, from_email, to_email, subject, body, ${emailResult.success ? 'sent_date,' : ''} status, error_message, message_id)
+      VALUES ($1, $2, $3, $4, $5, $6, ${emailResult.success ? 'CURRENT_TIMESTAMP,' : ''} $7, $8, $9)
+    `, insertParams);
+    
+    if (emailResult.success) {
+      await client.query(`
+        UPDATE appraisals
+        SET submitted_to_carrier_date = CURRENT_TIMESTAMP,
+            status = 'submitted_to_carrier'
+        WHERE id = $1
+      `, [appraisal_id]);
+    }
+    
+    await client.query('COMMIT');
+    
+    if (emailResult.success) {
+      res.json({ success: true, message: 'Demand letter submitted to carrier successfully' });
+    } else {
+      res.status(500).json({ success: false, error: emailResult.error, message: 'Failed to send email to carrier' });
+    }
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Error sending to carrier:', error);
+    res.status(500).json({ error: 'Failed to send to carrier' });
   } finally {
     client.release();
   }
