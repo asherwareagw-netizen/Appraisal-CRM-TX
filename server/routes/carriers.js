@@ -148,7 +148,7 @@ router.post('/import', upload.single('file'), async (req, res) => {
     const headers = Object.keys(records[0]).map(h => h.toLowerCase());
     
     const companyKey = Object.keys(records[0]).find(k => 
-      k.toLowerCase().includes('company') || k.toLowerCase().includes('name')
+      k.toLowerCase().includes('ic name') || k.toLowerCase().includes('company') || k.toLowerCase().includes('name')
     );
     const emailKey = Object.keys(records[0]).find(k => 
       k.toLowerCase().includes('email')
@@ -157,12 +157,12 @@ router.post('/import', upload.single('file'), async (req, res) => {
       k.toLowerCase().includes('phone')
     );
     const notesKey = Object.keys(records[0]).find(k => 
-      k.toLowerCase().includes('note')
+      k.toLowerCase().includes('comment') || k.toLowerCase().includes('note')
     );
 
-    if (!companyKey || !emailKey) {
+    if (!companyKey) {
       return res.status(400).json({ 
-        error: 'CSV must contain company name and email columns',
+        error: 'CSV must contain a company name column',
         found_headers: headers
       });
     }
@@ -174,19 +174,21 @@ router.post('/import', upload.single('file'), async (req, res) => {
       const record = records[i];
       
       const company_name = record[companyKey]?.trim();
-      const email_address = record[emailKey]?.trim();
+      const email_address = record[emailKey]?.trim() || null;
       const phone = phoneKey ? record[phoneKey]?.trim() : null;
       const notes = notesKey ? record[notesKey]?.trim() : null;
 
-      if (!company_name || !email_address) {
-        errors.push(`Row ${i + 2}: Missing required fields (company: "${company_name}", email: "${email_address}")`);
+      if (!company_name) {
+        errors.push(`Row ${i + 2}: Missing company name`);
         continue;
       }
 
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(email_address)) {
-        errors.push(`Row ${i + 2}: Invalid email address "${email_address}"`);
-        continue;
+      if (email_address) {
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(email_address)) {
+          errors.push(`Row ${i + 2}: Invalid email address "${email_address}"`);
+          continue;
+        }
       }
 
       try {

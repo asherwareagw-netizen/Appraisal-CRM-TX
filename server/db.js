@@ -204,7 +204,7 @@ export async function initializeDatabase() {
       CREATE TABLE IF NOT EXISTS carriers (
         id SERIAL PRIMARY KEY,
         company_name VARCHAR(255) NOT NULL UNIQUE,
-        email_address VARCHAR(255) NOT NULL,
+        email_address VARCHAR(255),
         phone VARCHAR(20),
         notes TEXT,
         is_active BOOLEAN DEFAULT TRUE,
