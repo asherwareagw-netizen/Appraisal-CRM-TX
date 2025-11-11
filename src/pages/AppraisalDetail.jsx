@@ -127,6 +127,19 @@ function AppraisalDetail() {
       return;
     }
     
+    const insuranceCompany = appraisal.insurance_company.trim().toLowerCase();
+    const matchedCarrier = carriers.find(c => 
+      c.is_active && c.company_name.trim().toLowerCase() === insuranceCompany
+    );
+    
+    if (matchedCarrier) {
+      setSelectedCarrier(matchedCarrier.id.toString());
+      setCarrierEmail(matchedCarrier.email_address || '');
+    } else {
+      setSelectedCarrier('');
+      setCarrierEmail('');
+    }
+    
     setShowCarrierModal(true);
   };
 
@@ -613,8 +626,36 @@ function AppraisalDetail() {
               <button onClick={() => setShowCarrierModal(false)} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer' }}>×</button>
             </div>
             <div>
+              {selectedCarrier && carrierEmail ? (
+                <div style={{ padding: '12px', background: '#d1fae5', borderRadius: '8px', marginBottom: '16px', border: '1px solid #10b981' }}>
+                  <p style={{ fontSize: '14px', color: '#065f46', margin: 0, fontWeight: 500 }}>
+                    ✓ Carrier matched: {appraisal.insurance_company}
+                  </p>
+                  <p style={{ fontSize: '13px', color: '#047857', margin: '4px 0 0 0' }}>
+                    Email auto-filled from database. You can change it below if needed.
+                  </p>
+                </div>
+              ) : selectedCarrier && !carrierEmail ? (
+                <div style={{ padding: '12px', background: '#fef3c7', borderRadius: '8px', marginBottom: '16px', border: '1px solid #f59e0b' }}>
+                  <p style={{ fontSize: '14px', color: '#92400e', margin: 0, fontWeight: 500 }}>
+                    ✓ Carrier matched: {appraisal.insurance_company}
+                  </p>
+                  <p style={{ fontSize: '13px', color: '#b45309', margin: '4px 0 0 0' }}>
+                    No email on file for this carrier. Please enter the email address below.
+                  </p>
+                </div>
+              ) : (
+                <div style={{ padding: '12px', background: '#fef3c7', borderRadius: '8px', marginBottom: '16px', border: '1px solid #f59e0b' }}>
+                  <p style={{ fontSize: '14px', color: '#92400e', margin: 0, fontWeight: 500 }}>
+                    No carrier found for "{appraisal.insurance_company}"
+                  </p>
+                  <p style={{ fontSize: '13px', color: '#b45309', margin: '4px 0 0 0' }}>
+                    Please select a carrier or enter the email manually below.
+                  </p>
+                </div>
+              )}
               <div className="form-group">
-                <label className="form-label">Select Insurance Carrier (Optional)</label>
+                <label className="form-label">Select Insurance Carrier</label>
                 <select
                   className="form-input"
                   value={selectedCarrier}
@@ -627,9 +668,6 @@ function AppraisalDetail() {
                     </option>
                   ))}
                 </select>
-                <p style={{ fontSize: '13px', color: '#6b7280', marginTop: '4px' }}>
-                  Select a carrier to auto-fill the email, or enter manually below
-                </p>
               </div>
               <div className="form-group">
                 <label className="form-label">Carrier Email Address *</label>
