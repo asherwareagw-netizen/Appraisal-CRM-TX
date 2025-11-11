@@ -8,6 +8,7 @@ import inspectionRoutes from './routes/inspections.js';
 import emailRoutes from './routes/emails.js';
 import documentRoutes from './routes/documents.js';
 import estimateRoutes from './routes/estimates.js';
+import carrierRoutes from './routes/carriers.js';
 
 dotenv.config();
 
@@ -27,6 +28,7 @@ app.use('/api/inspections', inspectionRoutes);
 app.use('/api/emails', emailRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/estimates', estimateRoutes);
+app.use('/api/carriers', carrierRoutes);
 
 app.use((req, res, next) => {
   if (!req.path.startsWith('/api')) {

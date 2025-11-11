@@ -13,12 +13,26 @@ function AppraisalDetail() {
   const [activeTab, setActiveTab] = useState('overview');
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [showInspectionModal, setShowInspectionModal] = useState(false);
+  const [showCarrierModal, setShowCarrierModal] = useState(false);
+  const [carriers, setCarriers] = useState([]);
+  const [selectedCarrier, setSelectedCarrier] = useState('');
   const [emailForm, setEmailForm] = useState({ from_email: '', subject: '', body: '' });
   const [inspectionForm, setInspectionForm] = useState({ scheduled_date: '', inspector_name: '', notes: '' });
 
   useEffect(() => {
     fetchAppraisalDetails();
+    fetchCarriers();
   }, [id]);
+
+  const fetchCarriers = async () => {
+    try {
+      const response = await fetch('/api/carriers');
+      const data = await response.json();
+      setCarriers(data);
+    } catch (error) {
+      console.error('Error fetching carriers:', error);
+    }
+  };
 
   const fetchAppraisalDetails = async () => {
     try {
@@ -112,8 +126,20 @@ function AppraisalDetail() {
       return;
     }
     
-    const carrierEmail = prompt('Enter the insurance carrier email address:');
-    if (!carrierEmail) return;
+    setShowCarrierModal(true);
+  };
+
+  const handleCarrierSubmit = async () => {
+    if (!selectedCarrier) {
+      alert('Please select a carrier');
+      return;
+    }
+    
+    const carrier = carriers.find(c => c.id === parseInt(selectedCarrier));
+    if (!carrier) {
+      alert('Invalid carrier selected');
+      return;
+    }
     
     try {
       const response = await fetch('/api/emails/send-to-carrier', {
@@ -121,7 +147,7 @@ function AppraisalDetail() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           appraisal_id: id,
-          carrier_email: carrierEmail
+          carrier_email: carrier.email_address
         })
       });
 
@@ -129,6 +155,8 @@ function AppraisalDetail() {
 
       if (response.ok) {
         alert('Signed demand letter submitted to carrier successfully! Insured has been CCed.');
+        setShowCarrierModal(false);
+        setSelectedCarrier('');
         fetchAppraisalDetails();
       } else {
         const errorMsg = data.error || data.message || 'Failed to submit to carrier';
@@ -556,6 +584,45 @@ function AppraisalDetail() {
                 <button type="submit" className="btn btn-primary">Schedule</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {showCarrierModal && (
+        <div className="modal-overlay" onClick={() => setShowCarrierModal(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2 className="modal-title">Submit to Insurance Carrier</h2>
+              <button onClick={() => setShowCarrierModal(false)} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer' }}>×</button>
+            </div>
+            <div>
+              <div className="form-group">
+                <label className="form-label">Select Insurance Carrier *</label>
+                <select
+                  className="form-input"
+                  value={selectedCarrier}
+                  onChange={(e) => setSelectedCarrier(e.target.value)}
+                  required
+                >
+                  <option value="">-- Select Carrier --</option>
+                  {carriers.map((carrier) => (
+                    <option key={carrier.id} value={carrier.id}>
+                      {carrier.company_name} ({carrier.email_address})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div style={{ padding: '16px', background: '#f3f4f6', borderRadius: '8px', marginTop: '16px' }}>
+                <p style={{ fontSize: '14px', color: '#6b7280', margin: 0 }}>
+                  The signed demand letter will be sent to the carrier with the insured CCed on the email.
+                  The subject line will contain only the claim number.
+                </p>
+              </div>
+              <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '24px' }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowCarrierModal(false)}>Cancel</button>
+                <button type="button" className="btn btn-primary" onClick={handleCarrierSubmit}>Submit to Carrier</button>
+              </div>
+            </div>
           </div>
         </div>
       )}

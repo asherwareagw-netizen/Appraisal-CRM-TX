@@ -225,16 +225,17 @@ router.post('/send-to-carrier', async (req, res) => {
     const emailResult = await sendEmail({
       to: carrier_email,
       cc: data.email,
-      subject: `Appraisal Demand - Policy #${data.policy_number || data.claim_number}`,
+      subject: data.claim_number || 'Appraisal Demand',
       body: emailBody,
       attachments: [pdfAttachment]
     });
     
     await client.query('BEGIN');
     
+    const emailSubject = data.claim_number || 'Appraisal Demand';
     const insertParams = emailResult.success
-      ? [appraisal_id, 'carrier_submission', 'onboarding@resend.dev', carrier_email, `Appraisal Demand - Policy #${data.policy_number || data.claim_number}`, emailBody, 'sent', emailResult.error || null, emailResult.messageId || null]
-      : [appraisal_id, 'carrier_submission', 'onboarding@resend.dev', carrier_email, `Appraisal Demand - Policy #${data.policy_number || data.claim_number}`, emailBody, 'failed', emailResult.error || null, emailResult.messageId || null];
+      ? [appraisal_id, 'carrier_submission', 'onboarding@resend.dev', carrier_email, emailSubject, emailBody, 'sent', emailResult.error || null, emailResult.messageId || null]
+      : [appraisal_id, 'carrier_submission', 'onboarding@resend.dev', carrier_email, emailSubject, emailBody, 'failed', emailResult.error || null, emailResult.messageId || null];
     
     await client.query(`
       INSERT INTO emails (appraisal_id, email_type, from_email, to_email, subject, body, ${emailResult.success ? 'sent_date,' : ''} status, error_message, message_id)

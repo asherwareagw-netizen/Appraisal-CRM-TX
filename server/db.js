@@ -192,6 +192,19 @@ export async function initializeDatabase() {
       )
     `);
     
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS carriers (
+        id SERIAL PRIMARY KEY,
+        company_name VARCHAR(255) NOT NULL UNIQUE,
+        email_address VARCHAR(255) NOT NULL,
+        phone VARCHAR(20),
+        notes TEXT,
+        is_active BOOLEAN DEFAULT TRUE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
     await client.query('COMMIT');
     console.log('Database initialized successfully');
   } catch (error) {
