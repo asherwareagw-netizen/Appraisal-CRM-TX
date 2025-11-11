@@ -181,6 +181,14 @@ export async function initializeDatabase() {
     `);
     
     await client.query(`
+      DO $$ BEGIN
+        ALTER TABLE appraisals ADD COLUMN IF NOT EXISTS carrier_email_used VARCHAR(255);
+      EXCEPTION
+        WHEN duplicate_column THEN NULL;
+      END $$;
+    `);
+    
+    await client.query(`
       CREATE TABLE IF NOT EXISTS signatures (
         id SERIAL PRIMARY KEY,
         appraisal_id INTEGER REFERENCES appraisals(id) ON DELETE CASCADE,

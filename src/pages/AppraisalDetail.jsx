@@ -16,6 +16,7 @@ function AppraisalDetail() {
   const [showCarrierModal, setShowCarrierModal] = useState(false);
   const [carriers, setCarriers] = useState([]);
   const [selectedCarrier, setSelectedCarrier] = useState('');
+  const [carrierEmail, setCarrierEmail] = useState('');
   const [emailForm, setEmailForm] = useState({ from_email: '', subject: '', body: '' });
   const [inspectionForm, setInspectionForm] = useState({ scheduled_date: '', inspector_name: '', notes: '' });
 
@@ -129,15 +130,30 @@ function AppraisalDetail() {
     setShowCarrierModal(true);
   };
 
+  const handleCarrierSelect = (carrierId) => {
+    setSelectedCarrier(carrierId);
+    
+    if (carrierId) {
+      const carrier = carriers.find(c => c.id === parseInt(carrierId));
+      if (carrier && carrier.email_address) {
+        setCarrierEmail(carrier.email_address);
+      } else {
+        setCarrierEmail('');
+      }
+    } else {
+      setCarrierEmail('');
+    }
+  };
+
   const handleCarrierSubmit = async () => {
-    if (!selectedCarrier) {
-      alert('Please select a carrier');
+    if (!carrierEmail || !carrierEmail.trim()) {
+      alert('Please enter a carrier email address');
       return;
     }
     
-    const carrier = carriers.find(c => c.id === parseInt(selectedCarrier));
-    if (!carrier) {
-      alert('Invalid carrier selected');
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(carrierEmail)) {
+      alert('Please enter a valid email address');
       return;
     }
     
@@ -147,7 +163,7 @@ function AppraisalDetail() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           appraisal_id: id,
-          carrier_email: carrier.email_address
+          carrier_email: carrierEmail
         })
       });
 
@@ -157,6 +173,7 @@ function AppraisalDetail() {
         alert('Signed demand letter submitted to carrier successfully! Insured has been CCed.');
         setShowCarrierModal(false);
         setSelectedCarrier('');
+        setCarrierEmail('');
         fetchAppraisalDetails();
       } else {
         const errorMsg = data.error || data.message || 'Failed to submit to carrier';
@@ -597,20 +614,36 @@ function AppraisalDetail() {
             </div>
             <div>
               <div className="form-group">
-                <label className="form-label">Select Insurance Carrier *</label>
+                <label className="form-label">Select Insurance Carrier (Optional)</label>
                 <select
                   className="form-input"
                   value={selectedCarrier}
-                  onChange={(e) => setSelectedCarrier(e.target.value)}
-                  required
+                  onChange={(e) => handleCarrierSelect(e.target.value)}
                 >
-                  <option value="">-- Select Carrier --</option>
-                  {carriers.map((carrier) => (
+                  <option value="">-- Select from saved carriers --</option>
+                  {carriers.filter(c => c.is_active).map((carrier) => (
                     <option key={carrier.id} value={carrier.id}>
-                      {carrier.company_name} ({carrier.email_address})
+                      {carrier.company_name}{carrier.email_address ? ` (${carrier.email_address})` : ''}
                     </option>
                   ))}
                 </select>
+                <p style={{ fontSize: '13px', color: '#6b7280', marginTop: '4px' }}>
+                  Select a carrier to auto-fill the email, or enter manually below
+                </p>
+              </div>
+              <div className="form-group">
+                <label className="form-label">Carrier Email Address *</label>
+                <input
+                  type="email"
+                  className="form-input"
+                  value={carrierEmail}
+                  onChange={(e) => setCarrierEmail(e.target.value)}
+                  placeholder="Enter carrier email address"
+                  required
+                />
+                <p style={{ fontSize: '13px', color: '#6b7280', marginTop: '4px' }}>
+                  For claim-specific emails (e.g., USAA), enter the specific email address here
+                </p>
               </div>
               <div style={{ padding: '16px', background: '#f3f4f6', borderRadius: '8px', marginTop: '16px' }}>
                 <p style={{ fontSize: '14px', color: '#6b7280', margin: 0 }}>

@@ -246,9 +246,10 @@ router.post('/send-to-carrier', async (req, res) => {
       await client.query(`
         UPDATE appraisals
         SET submitted_to_carrier_date = CURRENT_TIMESTAMP,
-            status = 'submitted_to_carrier'
+            status = 'submitted_to_carrier',
+            carrier_email_used = $2
         WHERE id = $1
-      `, [appraisal_id]);
+      `, [appraisal_id, carrier_email]);
     }
     
     await client.query('COMMIT');
