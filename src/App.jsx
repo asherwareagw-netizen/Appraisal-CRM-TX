@@ -9,6 +9,7 @@ import SignaturePage from './pages/SignaturePage';
 import CarrierManagement from './pages/CarrierManagement';
 import CalendarManagement from './pages/CalendarManagement';
 import EmailInbox from './pages/EmailInbox';
+import Settings from './pages/Settings';
 import EmailNotifications from './components/EmailNotifications';
 import './App.css';
 
@@ -68,6 +69,11 @@ function Navigation() {
               Inbox
             </Link>
           </li>
+          <li>
+            <Link to="/settings" className={isActive('/settings') ? 'active' : ''}>
+              Settings
+            </Link>
+          </li>
         </ul>
       </div>
     </nav>
@@ -91,6 +97,7 @@ function App() {
             <Route path="/carriers" element={<CarrierManagement />} />
             <Route path="/calendar" element={<CalendarManagement />} />
             <Route path="/inbox" element={<EmailInbox />} />
+            <Route path="/settings" element={<Settings />} />
             <Route path="/sign/:appraisalId" element={<SignaturePage />} />
           </Routes>
         </main>

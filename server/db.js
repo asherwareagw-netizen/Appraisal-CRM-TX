@@ -249,6 +249,30 @@ export async function initializeDatabase() {
       )
     `);
     
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS user_settings (
+        id SERIAL PRIMARY KEY,
+        full_name VARCHAR(255),
+        email VARCHAR(255),
+        company_name VARCHAR(255),
+        phone VARCHAR(20),
+        address TEXT,
+        city VARCHAR(100),
+        state VARCHAR(2) DEFAULT 'TX',
+        zip_code VARCHAR(10),
+        gmail_connected BOOLEAN DEFAULT FALSE,
+        google_calendar_connected BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      INSERT INTO user_settings (id, full_name, email, company_name)
+      SELECT 1, 'User', '', 'My Appraisal Company'
+      WHERE NOT EXISTS (SELECT 1 FROM user_settings WHERE id = 1)
+    `);
+    
     await client.query('COMMIT');
     console.log('Database initialized successfully');
   } catch (error) {
