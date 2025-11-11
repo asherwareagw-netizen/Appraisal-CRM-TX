@@ -1,0 +1,167 @@
+import pg from 'pg';
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+const { Pool } = pg;
+
+export const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
+});
+
+export async function initializeDatabase() {
+  const client = await pool.connect();
+  
+  try {
+    await client.query('BEGIN');
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS clients (
+        id SERIAL PRIMARY KEY,
+        first_name VARCHAR(100) NOT NULL,
+        last_name VARCHAR(100) NOT NULL,
+        email VARCHAR(255) NOT NULL,
+        phone VARCHAR(20),
+        address TEXT,
+        city VARCHAR(100),
+        state VARCHAR(2) DEFAULT 'TX',
+        zip_code VARCHAR(10),
+        insurance_company VARCHAR(255),
+        policy_number VARCHAR(100),
+        claim_number VARCHAR(100),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS appraisals (
+        id SERIAL PRIMARY KEY,
+        client_id INTEGER REFERENCES clients(id) ON DELETE CASCADE,
+        property_address TEXT NOT NULL,
+        property_city VARCHAR(100),
+        property_state VARCHAR(2) DEFAULT 'TX',
+        property_zip VARCHAR(10),
+        loss_date DATE,
+        loss_type VARCHAR(100),
+        status VARCHAR(50) DEFAULT 'draft',
+        demand_letter_sent_date TIMESTAMP,
+        demand_letter_signed_date TIMESTAMP,
+        submitted_to_carrier_date TIMESTAMP,
+        carrier_appraiser_name VARCHAR(255),
+        carrier_appraiser_email VARCHAR(255),
+        carrier_appraiser_phone VARCHAR(20),
+        carrier_appraiser_selected_date TIMESTAMP,
+        inspection_scheduled_date TIMESTAMP,
+        inspection_completed_date TIMESTAMP,
+        estimate_amount DECIMAL(10, 2),
+        notes TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_appraisals_status ON appraisals(status)
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS documents (
+        id SERIAL PRIMARY KEY,
+        appraisal_id INTEGER REFERENCES appraisals(id) ON DELETE CASCADE,
+        document_type VARCHAR(50) NOT NULL,
+        file_name VARCHAR(255) NOT NULL,
+        file_path TEXT NOT NULL,
+        file_size INTEGER,
+        mime_type VARCHAR(100),
+        is_signed BOOLEAN DEFAULT FALSE,
+        signed_date TIMESTAMP,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS emails (
+        id SERIAL PRIMARY KEY,
+        appraisal_id INTEGER REFERENCES appraisals(id) ON DELETE CASCADE,
+        email_type VARCHAR(50),
+        from_email VARCHAR(255),
+        to_email VARCHAR(255),
+        subject TEXT,
+        body TEXT,
+        sent_date TIMESTAMP,
+        received_date TIMESTAMP,
+        parsed_data JSONB,
+        is_carrier_response BOOLEAN DEFAULT FALSE,
+        carrier_appraiser_detected BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS inspections (
+        id SERIAL PRIMARY KEY,
+        appraisal_id INTEGER REFERENCES appraisals(id) ON DELETE CASCADE,
+        scheduled_date TIMESTAMP,
+        completed_date TIMESTAMP,
+        inspector_name VARCHAR(255),
+        status VARCHAR(50) DEFAULT 'scheduled',
+        inspection_data JSONB,
+        notes TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS inspection_forms (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        description TEXT,
+        form_fields JSONB NOT NULL,
+        is_active BOOLEAN DEFAULT TRUE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS estimates (
+        id SERIAL PRIMARY KEY,
+        appraisal_id INTEGER REFERENCES appraisals(id) ON DELETE CASCADE,
+        inspection_id INTEGER REFERENCES inspections(id) ON DELETE CASCADE,
+        line_items JSONB NOT NULL,
+        subtotal DECIMAL(10, 2) NOT NULL,
+        tax DECIMAL(10, 2) DEFAULT 0,
+        total DECIMAL(10, 2) NOT NULL,
+        status VARCHAR(50) DEFAULT 'draft',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS notifications (
+        id SERIAL PRIMARY KEY,
+        appraisal_id INTEGER REFERENCES appraisals(id) ON DELETE CASCADE,
+        notification_type VARCHAR(50) NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        message TEXT,
+        is_read BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query('COMMIT');
+    console.log('Database initialized successfully');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Error initializing database:', error);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+initializeDatabase().catch(console.error);

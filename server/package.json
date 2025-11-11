@@ -1,0 +1,13 @@
+{
+  "name": "appraisal-crm-server",
+  "version": "1.0.0",
+  "description": "Backend server for appraisal CRM",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch index.js",
+    "start": "node index.js"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

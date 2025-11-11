@@ -1,0 +1,533 @@
+import { useState, useEffect } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+
+function AppraisalDetail() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [appraisal, setAppraisal] = useState(null);
+  const [emails, setEmails] = useState([]);
+  const [documents, setDocuments] = useState([]);
+  const [estimates, setEstimates] = useState([]);
+  const [inspections, setInspections] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState('overview');
+  const [showEmailModal, setShowEmailModal] = useState(false);
+  const [showInspectionModal, setShowInspectionModal] = useState(false);
+  const [emailForm, setEmailForm] = useState({ from_email: '', subject: '', body: '' });
+  const [inspectionForm, setInspectionForm] = useState({ scheduled_date: '', inspector_name: '', notes: '' });
+
+  useEffect(() => {
+    fetchAppraisalDetails();
+  }, [id]);
+
+  const fetchAppraisalDetails = async () => {
+    try {
+      const [appraisalRes, emailsRes, docsRes, estimatesRes, inspectionsRes] = await Promise.all([
+        fetch(`/api/appraisals/${id}`),
+        fetch(`/api/emails/appraisal/${id}`),
+        fetch(`/api/documents/appraisal/${id}`),
+        fetch(`/api/estimates/appraisal/${id}`),
+        fetch(`/api/inspections/appraisal/${id}`)
+      ]);
+
+      const appraisalData = await appraisalRes.json();
+      const emailsData = await emailsRes.json();
+      const docsData = await docsRes.json();
+      const estimatesData = await estimatesRes.json();
+      const inspectionsData = await inspectionsRes.json();
+
+      setAppraisal(appraisalData);
+      setEmails(emailsData);
+      setDocuments(docsData);
+      setEstimates(estimatesData);
+      setInspections(inspectionsData);
+      setLoading(false);
+    } catch (error) {
+      console.error('Error fetching appraisal details:', error);
+      setLoading(false);
+    }
+  };
+
+  const generateDemandLetter = async () => {
+    try {
+      const response = await fetch('/api/documents/generate-demand-letter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ appraisal_id: id })
+      });
+
+      if (response.ok) {
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `demand_letter_${id}.pdf`;
+        a.click();
+        
+        await fetch(`/api/appraisals/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ demand_letter_sent_date: new Date().toISOString(), status: 'demand_sent' })
+        });
+        
+        fetchAppraisalDetails();
+      }
+    } catch (error) {
+      console.error('Error generating demand letter:', error);
+    }
+  };
+
+  const sendEmailToInsured = async () => {
+    try {
+      const response = await fetch('/api/emails/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          appraisal_id: id,
+          to_email: appraisal.client_email,
+          subject: 'Appraisal Demand Letter - Signature Required',
+          body: 'Please review and sign the attached appraisal demand letter.',
+          email_type: 'demand_letter'
+        })
+      });
+
+      if (response.ok) {
+        alert('Email sent successfully to insured for signature');
+        fetchAppraisalDetails();
+      }
+    } catch (error) {
+      console.error('Error sending email:', error);
+    }
+  };
+
+  const submitToCarrier = async () => {
+    if (!appraisal.insurance_company) {
+      alert('Insurance company information is missing');
+      return;
+    }
+    
+    try {
+      const response = await fetch(`/api/appraisals/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          submitted_to_carrier_date: new Date().toISOString(), 
+          status: 'submitted_to_carrier' 
+        })
+      });
+
+      if (response.ok) {
+        alert('Appraisal submitted to carrier');
+        fetchAppraisalDetails();
+      }
+    } catch (error) {
+      console.error('Error submitting to carrier:', error);
+    }
+  };
+
+  const parseCarrierEmail = async (e) => {
+    e.preventDefault();
+    
+    try {
+      const response = await fetch('/api/emails/parse-carrier-response', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          appraisal_id: id,
+          from_email: emailForm.from_email,
+          subject: emailForm.subject,
+          email_body: emailForm.body
+        })
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        if (result.parsed_data.carrier_appraiser_name) {
+          alert(`Carrier appraiser detected: ${result.parsed_data.carrier_appraiser_name}`);
+        } else {
+          alert('Email processed, but no carrier appraiser information was detected');
+        }
+        setShowEmailModal(false);
+        setEmailForm({ from_email: '', subject: '', body: '' });
+        fetchAppraisalDetails();
+      }
+    } catch (error) {
+      console.error('Error parsing carrier email:', error);
+    }
+  };
+
+  const scheduleInspection = async (e) => {
+    e.preventDefault();
+    
+    try {
+      const response = await fetch('/api/inspections', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          appraisal_id: id,
+          ...inspectionForm
+        })
+      });
+
+      if (response.ok) {
+        setShowInspectionModal(false);
+        setInspectionForm({ scheduled_date: '', inspector_name: '', notes: '' });
+        fetchAppraisalDetails();
+      }
+    } catch (error) {
+      console.error('Error scheduling inspection:', error);
+    }
+  };
+
+  const formatStatus = (status) => {
+    return status?.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ') || 'Unknown';
+  };
+
+  if (loading || !appraisal) {
+    return (
+      <div className="container">
+        <div className="loading">
+          <div className="spinner"></div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="container">
+      <div style={{ marginBottom: '24px' }}>
+        <button onClick={() => navigate('/appraisals')} className="btn btn-secondary" style={{ marginBottom: '16px' }}>
+          ← Back to Appraisals
+        </button>
+        <div className="page-header">
+          <h1 className="page-title">Appraisal #{appraisal.id}</h1>
+          <p className="page-description">{appraisal.property_address}</p>
+        </div>
+      </div>
+
+      <div className="grid-2" style={{ marginBottom: '24px' }}>
+        <div className="card">
+          <h3 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '16px' }}>Client Information</h3>
+          <div style={{ lineHeight: '1.8' }}>
+            <p><strong>Name:</strong> {appraisal.first_name} {appraisal.last_name}</p>
+            <p><strong>Email:</strong> {appraisal.client_email}</p>
+            <p><strong>Phone:</strong> {appraisal.client_phone}</p>
+            <p><strong>Insurance:</strong> {appraisal.insurance_company || 'N/A'}</p>
+            <p><strong>Policy #:</strong> {appraisal.policy_number || 'N/A'}</p>
+            <p><strong>Claim #:</strong> {appraisal.claim_number || 'N/A'}</p>
+          </div>
+        </div>
+
+        <div className="card">
+          <h3 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '16px' }}>Appraisal Status</h3>
+          <div style={{ lineHeight: '1.8' }}>
+            <p><strong>Current Status:</strong> <span className="badge badge-in-progress">{formatStatus(appraisal.status)}</span></p>
+            <p><strong>Loss Date:</strong> {appraisal.loss_date ? new Date(appraisal.loss_date).toLocaleDateString() : 'N/A'}</p>
+            <p><strong>Loss Type:</strong> {appraisal.loss_type || 'N/A'}</p>
+            {appraisal.estimate_amount && (
+              <p><strong>Estimate Amount:</strong> ${parseFloat(appraisal.estimate_amount).toLocaleString()}</p>
+            )}
+            {appraisal.carrier_appraiser_name && (
+              <p><strong>Carrier Appraiser:</strong> {appraisal.carrier_appraiser_name}</p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="card">
+        <div style={{ borderBottom: '1px solid var(--border-color)', marginBottom: '24px' }}>
+          <div style={{ display: 'flex', gap: '24px' }}>
+            {['overview', 'workflow', 'emails', 'documents', 'inspections'].map(tab => (
+              <button
+                key={tab}
+                onClick={() => setActiveTab(tab)}
+                style={{
+                  padding: '12px 0',
+                  background: 'none',
+                  border: 'none',
+                  borderBottom: activeTab === tab ? '2px solid var(--primary-color)' : 'none',
+                  color: activeTab === tab ? 'var(--primary-color)' : 'var(--text-secondary)',
+                  fontWeight: activeTab === tab ? 600 : 400,
+                  cursor: 'pointer',
+                  textTransform: 'capitalize'
+                }}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {activeTab === 'overview' && (
+          <div>
+            <h3 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '16px' }}>Property Details</h3>
+            <p><strong>Address:</strong> {appraisal.property_address}</p>
+            <p><strong>City:</strong> {appraisal.property_city}</p>
+            <p><strong>State:</strong> {appraisal.property_state}</p>
+            <p><strong>ZIP:</strong> {appraisal.property_zip}</p>
+            {appraisal.notes && (
+              <>
+                <h3 style={{ fontSize: '18px', fontWeight: 600, marginTop: '24px', marginBottom: '16px' }}>Notes</h3>
+                <p style={{ whiteSpace: 'pre-wrap' }}>{appraisal.notes}</p>
+              </>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'workflow' && (
+          <div>
+            <h3 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '20px' }}>Workflow Actions</h3>
+            
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div className="card" style={{ background: 'var(--background)' }}>
+                <h4 style={{ marginBottom: '12px' }}>1. Generate Demand Letter</h4>
+                <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
+                  Create PDF appraisal demand letter for this case
+                </p>
+                <button className="btn btn-primary" onClick={generateDemandLetter}>
+                  Generate Letter
+                </button>
+              </div>
+
+              <div className="card" style={{ background: 'var(--background)' }}>
+                <h4 style={{ marginBottom: '12px' }}>2. Send to Insured for Signature</h4>
+                <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
+                  Email demand letter to {appraisal.first_name} {appraisal.last_name}
+                </p>
+                <button className="btn btn-primary" onClick={sendEmailToInsured}>
+                  Send Email to Insured
+                </button>
+              </div>
+
+              <div className="card" style={{ background: 'var(--background)' }}>
+                <h4 style={{ marginBottom: '12px' }}>3. Submit to Insurance Carrier</h4>
+                <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
+                  Submit signed demand letter to {appraisal.insurance_company}
+                </p>
+                <button className="btn btn-primary" onClick={submitToCarrier}>
+                  Submit to Carrier
+                </button>
+              </div>
+
+              <div className="card" style={{ background: 'var(--background)' }}>
+                <h4 style={{ marginBottom: '12px' }}>4. Process Carrier Response</h4>
+                <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
+                  Parse carrier email to detect appraiser selection
+                </p>
+                <button className="btn btn-primary" onClick={() => setShowEmailModal(true)}>
+                  Parse Carrier Email
+                </button>
+              </div>
+
+              <div className="card" style={{ background: 'var(--background)' }}>
+                <h4 style={{ marginBottom: '12px' }}>5. Schedule Inspection</h4>
+                <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
+                  Set up field inspection date and time
+                </p>
+                <button className="btn btn-primary" onClick={() => setShowInspectionModal(true)}>
+                  Schedule Inspection
+                </button>
+              </div>
+
+              <div className="card" style={{ background: 'var(--background)' }}>
+                <h4 style={{ marginBottom: '12px' }}>6. Complete Inspection</h4>
+                <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
+                  Fill out inspection form after field visit
+                </p>
+                {inspections.length > 0 && (
+                  <button 
+                    className="btn btn-primary" 
+                    onClick={() => navigate(`/inspections/${inspections[0].id}/form`)}
+                  >
+                    Go to Inspection Form
+                  </button>
+                )}
+                {inspections.length === 0 && (
+                  <p style={{ fontSize: '13px', fontStyle: 'italic', color: 'var(--text-secondary)' }}>
+                    Schedule an inspection first
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'emails' && (
+          <div>
+            <h3 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '16px' }}>Email History</h3>
+            {emails.length === 0 ? (
+              <p style={{ color: 'var(--text-secondary)' }}>No emails yet</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {emails.map(email => (
+                  <div key={email.id} className="card" style={{ background: 'var(--background)' }}>
+                    <p><strong>Type:</strong> {email.email_type}</p>
+                    <p><strong>From:</strong> {email.from_email}</p>
+                    <p><strong>To:</strong> {email.to_email}</p>
+                    <p><strong>Subject:</strong> {email.subject}</p>
+                    <p><strong>Date:</strong> {email.sent_date ? new Date(email.sent_date).toLocaleString() : 'Pending'}</p>
+                    {email.carrier_appraiser_detected && (
+                      <span className="badge badge-completed">Carrier Appraiser Detected</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'documents' && (
+          <div>
+            <h3 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '16px' }}>Documents</h3>
+            {documents.length === 0 ? (
+              <p style={{ color: 'var(--text-secondary)' }}>No documents yet</p>
+            ) : (
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Type</th>
+                    <th>File Name</th>
+                    <th>Signed</th>
+                    <th>Created</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {documents.map(doc => (
+                    <tr key={doc.id}>
+                      <td>{doc.document_type}</td>
+                      <td>{doc.file_name}</td>
+                      <td>{doc.is_signed ? 'Yes' : 'No'}</td>
+                      <td>{new Date(doc.created_at).toLocaleDateString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'inspections' && (
+          <div>
+            <h3 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '16px' }}>Inspections</h3>
+            {inspections.length === 0 ? (
+              <p style={{ color: 'var(--text-secondary)' }}>No inspections scheduled</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {inspections.map(inspection => (
+                  <div key={inspection.id} className="card" style={{ background: 'var(--background)' }}>
+                    <p><strong>Inspector:</strong> {inspection.inspector_name}</p>
+                    <p><strong>Scheduled:</strong> {new Date(inspection.scheduled_date).toLocaleString()}</p>
+                    <p><strong>Status:</strong> <span className={`badge badge-${inspection.status === 'completed' ? 'completed' : 'in-progress'}`}>{inspection.status}</span></p>
+                    {inspection.status !== 'completed' && (
+                      <button 
+                        className="btn btn-primary" 
+                        style={{ marginTop: '12px' }}
+                        onClick={() => navigate(`/inspections/${inspection.id}/form`)}
+                      >
+                        Fill Inspection Form
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {showEmailModal && (
+        <div className="modal-overlay" onClick={() => setShowEmailModal(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2 className="modal-title">Parse Carrier Email</h2>
+              <button onClick={() => setShowEmailModal(false)} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer' }}>×</button>
+            </div>
+            <form onSubmit={parseCarrierEmail}>
+              <div className="form-group">
+                <label className="form-label">From Email</label>
+                <input
+                  type="email"
+                  className="form-input"
+                  value={emailForm.from_email}
+                  onChange={(e) => setEmailForm({ ...emailForm, from_email: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Subject</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={emailForm.subject}
+                  onChange={(e) => setEmailForm({ ...emailForm, subject: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Email Body</label>
+                <textarea
+                  className="form-textarea"
+                  value={emailForm.body}
+                  onChange={(e) => setEmailForm({ ...emailForm, body: e.target.value })}
+                  placeholder="Paste the carrier's email here. The system will automatically detect appraiser information."
+                  required
+                ></textarea>
+              </div>
+              <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '24px' }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowEmailModal(false)}>Cancel</button>
+                <button type="submit" className="btn btn-primary">Parse Email</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showInspectionModal && (
+        <div className="modal-overlay" onClick={() => setShowInspectionModal(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2 className="modal-title">Schedule Inspection</h2>
+              <button onClick={() => setShowInspectionModal(false)} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer' }}>×</button>
+            </div>
+            <form onSubmit={scheduleInspection}>
+              <div className="form-group">
+                <label className="form-label">Scheduled Date & Time *</label>
+                <input
+                  type="datetime-local"
+                  className="form-input"
+                  value={inspectionForm.scheduled_date}
+                  onChange={(e) => setInspectionForm({ ...inspectionForm, scheduled_date: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Inspector Name *</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={inspectionForm.inspector_name}
+                  onChange={(e) => setInspectionForm({ ...inspectionForm, inspector_name: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Notes</label>
+                <textarea
+                  className="form-textarea"
+                  value={inspectionForm.notes}
+                  onChange={(e) => setInspectionForm({ ...inspectionForm, notes: e.target.value })}
+                ></textarea>
+              </div>
+              <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '24px' }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowInspectionModal(false)}>Cancel</button>
+                <button type="submit" className="btn btn-primary">Schedule</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default AppraisalDetail;

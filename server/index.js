@@ -1,0 +1,38 @@
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import { pool } from './db.js';
+import appraisalRoutes from './routes/appraisals.js';
+import clientRoutes from './routes/clients.js';
+import inspectionRoutes from './routes/inspections.js';
+import emailRoutes from './routes/emails.js';
+import documentRoutes from './routes/documents.js';
+import estimateRoutes from './routes/estimates.js';
+
+dotenv.config();
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+app.use(cors());
+app.use(express.json());
+
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', message: 'Appraisal CRM Server Running' });
+});
+
+app.use('/api/appraisals', appraisalRoutes);
+app.use('/api/clients', clientRoutes);
+app.use('/api/inspections', inspectionRoutes);
+app.use('/api/emails', emailRoutes);
+app.use('/api/documents', documentRoutes);
+app.use('/api/estimates', estimateRoutes);
+
+app.use((err, req, res, next) => {
+  console.error(err.stack);
+  res.status(500).json({ error: 'Something went wrong!' });
+});
+
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`Server running on port ${PORT}`);
+});
