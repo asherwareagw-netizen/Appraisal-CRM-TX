@@ -213,6 +213,41 @@ export async function initializeDatabase() {
       )
     `);
     
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS incoming_email_notifications (
+        id SERIAL PRIMARY KEY,
+        gmail_message_id VARCHAR(255) UNIQUE NOT NULL,
+        from_email VARCHAR(255),
+        subject TEXT,
+        body TEXT,
+        received_date TIMESTAMP,
+        matched_appraisal_id INTEGER REFERENCES appraisals(id) ON DELETE CASCADE,
+        matched_claim_number VARCHAR(100),
+        matched_insured_name VARCHAR(255),
+        status VARCHAR(50) DEFAULT 'pending',
+        added_to_file BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_incoming_notifications_status 
+      ON incoming_email_notifications(status)
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS inspection_availability (
+        id SERIAL PRIMARY KEY,
+        day_of_week INTEGER NOT NULL,
+        start_time TIME NOT NULL,
+        end_time TIME NOT NULL,
+        is_active BOOLEAN DEFAULT TRUE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT check_day_of_week CHECK (day_of_week >= 0 AND day_of_week <= 6)
+      )
+    `);
+    
     await client.query('COMMIT');
     console.log('Database initialized successfully');
   } catch (error) {

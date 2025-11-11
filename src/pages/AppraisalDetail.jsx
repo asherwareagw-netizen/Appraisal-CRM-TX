@@ -19,6 +19,7 @@ function AppraisalDetail() {
   const [carrierEmail, setCarrierEmail] = useState('');
   const [emailForm, setEmailForm] = useState({ from_email: '', subject: '', body: '' });
   const [inspectionForm, setInspectionForm] = useState({ scheduled_date: '', inspector_name: '', notes: '' });
+  const [availableSlots, setAvailableSlots] = useState([]);
 
   useEffect(() => {
     fetchAppraisalDetails();
@@ -256,6 +257,30 @@ function AppraisalDetail() {
     return status?.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ') || 'Unknown';
   };
 
+  const fetchAvailableSlots = async () => {
+    try {
+      const today = new Date();
+      const twoWeeksLater = new Date(today);
+      twoWeeksLater.setDate(today.getDate() + 14);
+
+      const response = await fetch(
+        `/api/calendar/available-slots?start_date=${today.toISOString()}&end_date=${twoWeeksLater.toISOString()}`
+      );
+      
+      if (response.ok) {
+        const data = await response.json();
+        setAvailableSlots(data);
+      }
+    } catch (error) {
+      console.error('Error fetching available slots:', error);
+    }
+  };
+
+  const handleOpenInspectionModal = () => {
+    setShowInspectionModal(true);
+    fetchAvailableSlots();
+  };
+
   if (loading || !appraisal) {
     return (
       <div className="container">
@@ -397,7 +422,7 @@ function AppraisalDetail() {
                 <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
                   Set up field inspection date and time
                 </p>
-                <button className="btn btn-primary" onClick={() => setShowInspectionModal(true)}>
+                <button className="btn btn-primary" onClick={handleOpenInspectionModal}>
                   Schedule Inspection
                 </button>
               </div>
@@ -582,14 +607,37 @@ function AppraisalDetail() {
             </div>
             <form onSubmit={scheduleInspection}>
               <div className="form-group">
-                <label className="form-label">Scheduled Date & Time *</label>
-                <input
-                  type="datetime-local"
-                  className="form-input"
-                  value={inspectionForm.scheduled_date}
-                  onChange={(e) => setInspectionForm({ ...inspectionForm, scheduled_date: e.target.value })}
-                  required
-                />
+                <label className="form-label">Select Available Time Slot (2.5 hour window) *</label>
+                {availableSlots.length === 0 ? (
+                  <div style={{
+                    background: '#fef3c7',
+                    border: '1px solid #fbbf24',
+                    padding: '12px',
+                    borderRadius: '6px',
+                    fontSize: '14px',
+                    marginBottom: '12px'
+                  }}>
+                    ⚠️ No available slots found. Please configure your calendar availability first.
+                  </div>
+                ) : (
+                  <select
+                    className="form-input"
+                    value={inspectionForm.scheduled_date}
+                    onChange={(e) => setInspectionForm({ ...inspectionForm, scheduled_date: e.target.value })}
+                    required
+                  >
+                    <option value="">-- Select a time slot --</option>
+                    {availableSlots.map((slot, index) => {
+                      const startDate = new Date(slot.start);
+                      const endDate = new Date(slot.end);
+                      return (
+                        <option key={index} value={slot.start}>
+                          {startDate.toLocaleDateString()} at {startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - {endDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </option>
+                      );
+                    })}
+                  </select>
+                )}
               </div>
               <div className="form-group">
                 <label className="form-label">Inspector Name *</label>

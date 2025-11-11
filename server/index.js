@@ -9,6 +9,8 @@ import emailRoutes from './routes/emails.js';
 import documentRoutes from './routes/documents.js';
 import estimateRoutes from './routes/estimates.js';
 import carrierRoutes from './routes/carriers.js';
+import gmailRoutes from './routes/gmail.js';
+import calendarRoutes from './routes/calendar.js';
 
 dotenv.config();
 
@@ -29,6 +31,8 @@ app.use('/api/emails', emailRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/estimates', estimateRoutes);
 app.use('/api/carriers', carrierRoutes);
+app.use('/api/gmail', gmailRoutes);
+app.use('/api/calendar', calendarRoutes);
 
 app.use((req, res, next) => {
   if (!req.path.startsWith('/api')) {
