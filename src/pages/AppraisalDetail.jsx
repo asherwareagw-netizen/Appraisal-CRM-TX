@@ -91,12 +91,18 @@ function AppraisalDetail() {
         })
       });
 
+      const data = await response.json();
+
       if (response.ok) {
         alert('Email sent successfully to insured for signature');
         fetchAppraisalDetails();
+      } else {
+        const errorMsg = data.error || data.message || 'Failed to send email';
+        alert(`Email sending failed: ${errorMsg}`);
       }
     } catch (error) {
       console.error('Error sending email:', error);
+      alert('An error occurred while trying to send the email');
     }
   };
 

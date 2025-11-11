@@ -4,6 +4,7 @@ function Clients() {
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [editingClient, setEditingClient] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [formData, setFormData] = useState({
     first_name: '',
@@ -39,14 +40,19 @@ function Clients() {
     e.preventDefault();
     
     try {
-      const response = await fetch('/api/clients', {
-        method: 'POST',
+      const url = editingClient ? `/api/clients/${editingClient.id}` : '/api/clients';
+      const method = editingClient ? 'PUT' : 'POST';
+      
+      const response = await fetch(url, {
+        method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData)
       });
       
       if (response.ok) {
+        alert(editingClient ? 'Client updated successfully' : 'Client created successfully');
         setShowModal(false);
+        setEditingClient(null);
         setFormData({
           first_name: '',
           last_name: '',
@@ -61,10 +67,50 @@ function Clients() {
           claim_number: ''
         });
         fetchClients();
+      } else {
+        const errorData = await response.json();
+        alert(`Failed to save client: ${errorData.error || 'Unknown error'}`);
       }
     } catch (error) {
-      console.error('Error creating client:', error);
+      console.error('Error saving client:', error);
+      alert('An error occurred while saving the client');
     }
+  };
+
+  const handleEdit = (client) => {
+    setEditingClient(client);
+    setFormData({
+      first_name: client.first_name || '',
+      last_name: client.last_name || '',
+      email: client.email || '',
+      phone: client.phone || '',
+      address: client.address || '',
+      city: client.city || '',
+      state: client.state || 'TX',
+      zip_code: client.zip_code || '',
+      insurance_company: client.insurance_company || '',
+      policy_number: client.policy_number || '',
+      claim_number: client.claim_number || ''
+    });
+    setShowModal(true);
+  };
+
+  const handleCloseModal = () => {
+    setShowModal(false);
+    setEditingClient(null);
+    setFormData({
+      first_name: '',
+      last_name: '',
+      email: '',
+      phone: '',
+      address: '',
+      city: '',
+      state: 'TX',
+      zip_code: '',
+      insurance_company: '',
+      policy_number: '',
+      claim_number: ''
+    });
   };
 
   const filteredClients = clients.filter(client => {
@@ -130,6 +176,7 @@ function Clients() {
                 <th>Insurance</th>
                 <th>Policy #</th>
                 <th>Claim #</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -155,6 +202,15 @@ function Clients() {
                   <td>{client.insurance_company || 'N/A'}</td>
                   <td>{client.policy_number || 'N/A'}</td>
                   <td>{client.claim_number || 'N/A'}</td>
+                  <td>
+                    <button 
+                      className="btn btn-secondary" 
+                      onClick={() => handleEdit(client)}
+                      style={{ padding: '6px 12px', fontSize: '14px' }}
+                    >
+                      Edit
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -163,11 +219,11 @@ function Clients() {
       </div>
 
       {showModal && (
-        <div className="modal-overlay" onClick={() => setShowModal(false)}>
+        <div className="modal-overlay" onClick={handleCloseModal}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h2 className="modal-title">Add New Client</h2>
-              <button onClick={() => setShowModal(false)} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer' }}>×</button>
+              <h2 className="modal-title">{editingClient ? 'Edit Client' : 'Add New Client'}</h2>
+              <button onClick={handleCloseModal} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer' }}>×</button>
             </div>
             <form onSubmit={handleSubmit}>
               <div className="grid-2">
@@ -293,11 +349,11 @@ function Clients() {
               </div>
 
               <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '24px' }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>
+                <button type="button" className="btn btn-secondary" onClick={handleCloseModal}>
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-primary">
-                  Add Client
+                  {editingClient ? 'Save Changes' : 'Add Client'}
                 </button>
               </div>
             </form>

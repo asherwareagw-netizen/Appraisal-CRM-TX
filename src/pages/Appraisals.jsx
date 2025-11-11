@@ -6,6 +6,7 @@ function Appraisals() {
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [editingAppraisal, setEditingAppraisal] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [formData, setFormData] = useState({
     client_id: '',
@@ -45,14 +46,19 @@ function Appraisals() {
     e.preventDefault();
     
     try {
-      const response = await fetch('/api/appraisals', {
-        method: 'POST',
+      const url = editingAppraisal ? `/api/appraisals/${editingAppraisal.id}` : '/api/appraisals';
+      const method = editingAppraisal ? 'PUT' : 'POST';
+      
+      const response = await fetch(url, {
+        method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData)
       });
       
       if (response.ok) {
+        alert(editingAppraisal ? 'Appraisal updated successfully' : 'Appraisal created successfully');
         setShowModal(false);
+        setEditingAppraisal(null);
         setFormData({
           client_id: '',
           property_address: '',
@@ -64,10 +70,44 @@ function Appraisals() {
           notes: ''
         });
         fetchData();
+      } else {
+        const errorData = await response.json();
+        alert(`Failed to save appraisal: ${errorData.error || 'Unknown error'}`);
       }
     } catch (error) {
-      console.error('Error creating appraisal:', error);
+      console.error('Error saving appraisal:', error);
+      alert('An error occurred while saving the appraisal');
     }
+  };
+
+  const handleEdit = (appraisal) => {
+    setEditingAppraisal(appraisal);
+    setFormData({
+      client_id: appraisal.client_id || '',
+      property_address: appraisal.property_address || '',
+      property_city: appraisal.property_city || '',
+      property_state: appraisal.property_state || 'TX',
+      property_zip: appraisal.property_zip || '',
+      loss_date: appraisal.loss_date ? appraisal.loss_date.split('T')[0] : '',
+      loss_type: appraisal.loss_type || '',
+      notes: appraisal.notes || ''
+    });
+    setShowModal(true);
+  };
+
+  const handleCloseModal = () => {
+    setShowModal(false);
+    setEditingAppraisal(null);
+    setFormData({
+      client_id: '',
+      property_address: '',
+      property_city: '',
+      property_state: 'TX',
+      property_zip: '',
+      loss_date: '',
+      loss_type: '',
+      notes: ''
+    });
   };
 
   const getStatusBadge = (status) => {
@@ -176,9 +216,18 @@ function Appraisals() {
                   </td>
                   <td>{new Date(appraisal.created_at).toLocaleDateString()}</td>
                   <td>
-                    <Link to={`/appraisals/${appraisal.id}`} className="btn btn-primary" style={{ padding: '6px 12px', fontSize: '13px' }}>
-                      View Details
-                    </Link>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button 
+                        className="btn btn-secondary" 
+                        onClick={() => handleEdit(appraisal)}
+                        style={{ padding: '6px 12px', fontSize: '13px' }}
+                      >
+                        Edit
+                      </button>
+                      <Link to={`/appraisals/${appraisal.id}`} className="btn btn-primary" style={{ padding: '6px 12px', fontSize: '13px' }}>
+                        View Details
+                      </Link>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -188,11 +237,11 @@ function Appraisals() {
       </div>
 
       {showModal && (
-        <div className="modal-overlay" onClick={() => setShowModal(false)}>
+        <div className="modal-overlay" onClick={handleCloseModal}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h2 className="modal-title">Create New Appraisal</h2>
-              <button onClick={() => setShowModal(false)} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer' }}>×</button>
+              <h2 className="modal-title">{editingAppraisal ? 'Edit Appraisal' : 'Create New Appraisal'}</h2>
+              <button onClick={handleCloseModal} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer' }}>×</button>
             </div>
             <form onSubmit={handleSubmit}>
               <div className="form-group">
@@ -297,11 +346,11 @@ function Appraisals() {
               </div>
 
               <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '24px' }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>
+                <button type="button" className="btn btn-secondary" onClick={handleCloseModal}>
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-primary">
-                  Create Appraisal
+                  {editingAppraisal ? 'Save Changes' : 'Create Appraisal'}
                 </button>
               </div>
             </form>
