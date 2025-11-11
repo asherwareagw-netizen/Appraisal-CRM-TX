@@ -1,5 +1,6 @@
 import express from 'express';
 import { pool } from '../db.js';
+import { createCalendarEvent } from '../services/googleCalendarService.js';
 
 const router = express.Router();
 
@@ -42,11 +43,47 @@ router.post('/', async (req, res) => {
       notes
     } = req.body;
     
+    const appraisalResult = await pool.query(`
+      SELECT a.*, c.first_name, c.last_name, a.property_address, a.property_city, a.property_state, a.property_zip
+      FROM appraisals a
+      LEFT JOIN clients c ON a.client_id = c.id
+      WHERE a.id = $1
+    `, [appraisal_id]);
+    
+    if (appraisalResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Appraisal not found' });
+    }
+    
+    const appraisal = appraisalResult.rows[0];
+    
+    let googleCalendarEventId = null;
+    
+    try {
+      const startTime = new Date(scheduled_date);
+      const endTime = new Date(startTime);
+      endTime.setHours(endTime.getHours() + 2);
+      endTime.setMinutes(endTime.getMinutes() + 30);
+      
+      const calendarResult = await createCalendarEvent({
+        summary: `Inspection: ${appraisal.property_address}`,
+        description: `Property Inspection\n\nInsured: ${appraisal.first_name} ${appraisal.last_name}\nInspector: ${inspector_name}\nNotes: ${notes || 'N/A'}`,
+        location: `${appraisal.property_address}, ${appraisal.property_city}, ${appraisal.property_state} ${appraisal.property_zip}`,
+        startTime: startTime.toISOString(),
+        endTime: endTime.toISOString()
+      });
+      
+      if (calendarResult.success) {
+        googleCalendarEventId = calendarResult.eventId;
+      }
+    } catch (calendarError) {
+      console.error('Google Calendar sync failed:', calendarError);
+    }
+    
     const result = await pool.query(`
-      INSERT INTO inspections (appraisal_id, scheduled_date, inspector_name, notes, status)
-      VALUES ($1, $2, $3, $4, 'scheduled')
+      INSERT INTO inspections (appraisal_id, scheduled_date, inspector_name, notes, status, google_calendar_event_id)
+      VALUES ($1, $2, $3, $4, 'scheduled', $5)
       RETURNING *
-    `, [appraisal_id, scheduled_date, inspector_name, notes]);
+    `, [appraisal_id, scheduled_date, inspector_name, notes, googleCalendarEventId]);
     
     await pool.query(`
       UPDATE appraisals 
@@ -66,16 +103,21 @@ router.put('/:id', async (req, res) => {
     const { id } = req.params;
     const { inspection_data, status, completed_date } = req.body;
     
+    const currentInspection = await pool.query(
+      'SELECT * FROM inspections WHERE id = $1',
+      [id]
+    );
+    
+    if (currentInspection.rows.length === 0) {
+      return res.status(404).json({ error: 'Inspection not found' });
+    }
+    
     const result = await pool.query(`
       UPDATE inspections
       SET inspection_data = $1, status = $2, completed_date = $3, updated_at = CURRENT_TIMESTAMP
       WHERE id = $4
       RETURNING *
     `, [JSON.stringify(inspection_data), status, completed_date, id]);
-    
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Inspection not found' });
-    }
     
     if (status === 'completed') {
       await pool.query(`

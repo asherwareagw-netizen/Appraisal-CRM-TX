@@ -112,6 +112,7 @@ export async function initializeDatabase() {
         status VARCHAR(50) DEFAULT 'scheduled',
         inspection_data JSONB,
         notes TEXT,
+        google_calendar_event_id VARCHAR(255),
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )

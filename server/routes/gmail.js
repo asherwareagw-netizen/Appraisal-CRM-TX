@@ -1,11 +1,18 @@
 import express from 'express';
 import { pool } from '../db.js';
+import { scanGmailInbox } from '../services/gmailService.js';
 
 const router = express.Router();
 
 router.post('/scan-inbox', async (req, res) => {
   try {
-    const gmailMessages = req.body.messages || [];
+    const scanResult = await scanGmailInbox({ maxResults: 50 });
+    
+    if (!scanResult.success) {
+      return res.status(500).json({ error: scanResult.error });
+    }
+    
+    const gmailMessages = scanResult.messages;
     const newNotifications = [];
     
     for (const message of gmailMessages) {

@@ -8,6 +8,7 @@ import InspectionForm from './pages/InspectionForm';
 import SignaturePage from './pages/SignaturePage';
 import CarrierManagement from './pages/CarrierManagement';
 import CalendarManagement from './pages/CalendarManagement';
+import EmailInbox from './pages/EmailInbox';
 import EmailNotifications from './components/EmailNotifications';
 import './App.css';
 
@@ -62,6 +63,11 @@ function Navigation() {
               Calendar
             </Link>
           </li>
+          <li>
+            <Link to="/inbox" className={isActive('/inbox') ? 'active' : ''}>
+              Inbox
+            </Link>
+          </li>
         </ul>
       </div>
     </nav>
@@ -84,6 +90,7 @@ function App() {
             <Route path="/inspections/:id/form" element={<InspectionForm />} />
             <Route path="/carriers" element={<CarrierManagement />} />
             <Route path="/calendar" element={<CalendarManagement />} />
+            <Route path="/inbox" element={<EmailInbox />} />
             <Route path="/sign/:appraisalId" element={<SignaturePage />} />
           </Routes>
         </main>

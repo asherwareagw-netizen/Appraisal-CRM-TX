@@ -2,6 +2,7 @@ import express from 'express';
 import crypto from 'crypto';
 import { pool } from '../db.js';
 import { sendEmail } from '../services/emailService.js';
+import { sendGmailEmail } from '../services/gmailService.js';
 import { generateDemandLetterPDF } from './documents.js';
 
 const router = express.Router();
@@ -103,31 +104,53 @@ router.post('/send', async (req, res) => {
       emailBody = req.body.body || 'Email body';
     }
     
-    const emailResult = await sendEmail({
-      to: to_email,
-      subject,
-      body: emailBody,
-      fromEmail,
-      attachments: pdfAttachment ? [pdfAttachment] : []
-    });
+    let emailResult;
+    let emailService = 'gmail';
+    
+    try {
+      emailResult = await sendGmailEmail({
+        to: to_email,
+        subject,
+        body: emailBody,
+        attachments: pdfAttachment ? [pdfAttachment] : []
+      });
+    } catch (gmailError) {
+      console.error('Gmail send failed, falling back to Resend:', gmailError);
+      emailService = 'resend';
+      emailResult = await sendEmail({
+        to: to_email,
+        subject,
+        body: emailBody,
+        fromEmail,
+        attachments: pdfAttachment ? [pdfAttachment] : []
+      });
+      
+      if (!emailResult.success) {
+        throw new Error(`Both Gmail and Resend failed: ${emailResult.error}`);
+      }
+    }
     
     await client.query('BEGIN');
     
-    const insertQuery = emailResult.success 
-      ? `INSERT INTO emails (appraisal_id, email_type, from_email, to_email, subject, body, sent_date, status, error_message, message_id)
-         VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP, $7, $8, $9)
-         RETURNING *`
-      : `INSERT INTO emails (appraisal_id, email_type, from_email, to_email, subject, body, status, error_message, message_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-         RETURNING *`;
+    const insertParams = [
+      appraisal_id, 
+      email_type, 
+      fromEmail, 
+      to_email, 
+      subject, 
+      emailBody, 
+      'sent', 
+      null, 
+      emailResult.messageId || null
+    ];
     
-    const insertParams = emailResult.success
-      ? [appraisal_id, email_type, fromEmail, to_email, subject, emailBody, 'sent', emailResult.error || null, emailResult.messageId || null]
-      : [appraisal_id, email_type, fromEmail, to_email, subject, emailBody, 'failed', emailResult.error || null, emailResult.messageId || null];
+    const insertQuery = `INSERT INTO emails (appraisal_id, email_type, from_email, to_email, subject, body, sent_date, status, error_message, message_id)
+         VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP, $7, $8, $9)
+         RETURNING *`;
     
     const result = await client.query(insertQuery, insertParams);
     
-    if (emailResult.success && email_type === 'demand_letter') {
+    if (email_type === 'demand_letter') {
       await client.query(`
         UPDATE appraisals
         SET status = 'demand_sent',
@@ -138,20 +161,11 @@ router.post('/send', async (req, res) => {
     
     await client.query('COMMIT');
     
-    if (emailResult.success) {
-      res.json({ 
-        success: true, 
-        email: result.rows[0], 
-        message: 'Email sent successfully' 
-      });
-    } else {
-      res.status(500).json({ 
-        success: false, 
-        error: emailResult.error,
-        message: 'Failed to send email',
-        email: result.rows[0]
-      });
-    }
+    res.json({ 
+      success: true, 
+      email: result.rows[0], 
+      message: `Email sent successfully via ${emailService}` 
+    });
   } catch (error) {
     await client.query('ROLLBACK');
     console.error('Error sending email:', error);
