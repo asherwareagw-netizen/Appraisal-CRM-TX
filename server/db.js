@@ -356,6 +356,69 @@ export async function initializeDatabase() {
     `);
     
     await client.query(`
+      DO $$ BEGIN
+        ALTER TABLE organization_users ADD COLUMN IF NOT EXISTS invite_token VARCHAR(255);
+      EXCEPTION
+        WHEN duplicate_column THEN NULL;
+      END $$;
+    `);
+    
+    await client.query(`
+      DO $$ BEGIN
+        ALTER TABLE organization_users ADD COLUMN IF NOT EXISTS invited_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+      EXCEPTION
+        WHEN duplicate_column THEN NULL;
+      END $$;
+    `);
+    
+    await client.query(`
+      DO $$ BEGIN
+        ALTER TABLE organization_users ADD COLUMN IF NOT EXISTS accepted_at TIMESTAMP;
+      EXCEPTION
+        WHEN duplicate_column THEN NULL;
+      END $$;
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS user_invitations (
+        id SERIAL PRIMARY KEY,
+        organization_id INTEGER REFERENCES organizations(id) ON DELETE CASCADE,
+        email VARCHAR(255) NOT NULL,
+        role VARCHAR(50) DEFAULT 'user',
+        invite_token VARCHAR(255) NOT NULL UNIQUE,
+        created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        appraisal_ids JSONB,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        accepted_at TIMESTAMP,
+        expires_at TIMESTAMP NOT NULL
+      )
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_user_invitations_token ON user_invitations(invite_token)
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS appraisal_access (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        appraisal_id INTEGER REFERENCES appraisals(id) ON DELETE CASCADE,
+        can_edit BOOLEAN DEFAULT TRUE,
+        granted_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(user_id, appraisal_id)
+      )
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_appraisal_access_user ON appraisal_access(user_id)
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_appraisal_access_appraisal ON appraisal_access(appraisal_id)
+    `);
+    
+    await client.query(`
       CREATE TABLE IF NOT EXISTS user_google_connections (
         id SERIAL PRIMARY KEY,
         user_id INTEGER REFERENCES users(id) ON DELETE CASCADE UNIQUE,
@@ -474,6 +537,12 @@ export async function initializeDatabase() {
     await client.query(`
       UPDATE inspection_availability SET organization_id = 1
       WHERE organization_id IS NULL
+    `);
+    
+    await client.query(`
+      UPDATE organization_users 
+      SET role = 'owner', accepted_at = created_at
+      WHERE role = 'user' AND accepted_at IS NULL
     `);
     
     await client.query('COMMIT');

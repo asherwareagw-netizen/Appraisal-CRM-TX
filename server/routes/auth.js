@@ -1,5 +1,7 @@
 import express from 'express';
 import { google } from 'googleapis';
+import crypto from 'crypto';
+import bcrypt from 'bcrypt';
 import { pool } from '../db.js';
 import { createUser, createOrganization, verifyPassword, createSession, deleteSession, getSessionUser } from '../services/authService.js';
 
@@ -127,7 +129,7 @@ router.get('/me', async (req, res) => {
       SELECT o.*, ou.role
       FROM organizations o
       JOIN organization_users ou ON o.id = ou.organization_id
-      WHERE ou.user_id = $1 AND ou.status = 'active'
+      WHERE ou.user_id = $1
     `, [user.id]);
 
     res.json({
@@ -142,6 +144,109 @@ router.get('/me', async (req, res) => {
   } catch (error) {
     console.error('Get current user error:', error);
     res.status(500).json({ error: 'Failed to get user info' });
+  }
+});
+
+router.get('/accept-invite/:token', async (req, res) => {
+  try {
+    const { token } = req.params;
+    
+    const result = await pool.query(`
+      SELECT ui.*, o.name as organization_name
+      FROM user_invitations ui
+      JOIN organizations o ON ui.organization_id = o.id
+      WHERE ui.invite_token = $1 AND ui.accepted_at IS NULL AND ui.expires_at > NOW()
+    `, [token]);
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Invitation not found or expired' });
+    }
+    
+    const invitation = result.rows[0];
+    
+    res.json({
+      email: invitation.email,
+      organizationName: invitation.organization_name,
+      role: invitation.role
+    });
+  } catch (error) {
+    console.error('Error fetching invitation:', error);
+    res.status(500).json({ error: 'Failed to fetch invitation' });
+  }
+});
+
+router.post('/complete-invite', async (req, res) => {
+  try {
+    const { token, password, firstName, lastName } = req.body;
+    
+    if (!token || !password) {
+      return res.status(400).json({ error: 'Token and password are required' });
+    }
+    
+    const inviteResult = await pool.query(`
+      SELECT * FROM user_invitations
+      WHERE invite_token = $1 AND accepted_at IS NULL AND expires_at > NOW()
+    `, [token]);
+    
+    if (inviteResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Invitation not found or expired' });
+    }
+    
+    const invitation = inviteResult.rows[0];
+    
+    const existingUser = await pool.query('SELECT id FROM users WHERE email = $1', [invitation.email]);
+    if (existingUser.rows.length > 0) {
+      return res.status(400).json({ error: 'User already exists' });
+    }
+    
+    const passwordHash = await bcrypt.hash(password, 10);
+    
+    const userResult = await pool.query(`
+      INSERT INTO users (email, password_hash, first_name, last_name)
+      VALUES ($1, $2, $3, $4)
+      RETURNING id, email, first_name, last_name
+    `, [invitation.email, passwordHash, firstName, lastName]);
+    
+    const user = userResult.rows[0];
+    
+    await pool.query(`
+      INSERT INTO organization_users (organization_id, user_id, role, invited_by, accepted_at)
+      VALUES ($1, $2, $3, $4, NOW())
+    `, [invitation.organization_id, user.id, invitation.role, invitation.created_by]);
+    
+    if (invitation.appraisal_ids && Array.isArray(invitation.appraisal_ids) && invitation.appraisal_ids.length > 0) {
+      await pool.query(`
+        INSERT INTO appraisal_access (user_id, appraisal_id, can_edit, granted_by)
+        SELECT $1, unnest($2::int[]), TRUE, $3
+      `, [user.id, invitation.appraisal_ids, invitation.created_by]);
+    }
+    
+    await pool.query(`
+      UPDATE user_invitations
+      SET accepted_at = NOW()
+      WHERE id = $1
+    `, [invitation.id]);
+    
+    const session = await createSession(user.id);
+    
+    res.cookie('session_token', session.sessionToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 30 * 24 * 60 * 60 * 1000
+    });
+    
+    res.json({
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.first_name,
+        lastName: user.last_name
+      }
+    });
+  } catch (error) {
+    console.error('Error completing invitation:', error);
+    res.status(500).json({ error: 'Failed to complete invitation' });
   }
 });
 

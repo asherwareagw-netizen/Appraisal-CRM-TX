@@ -17,6 +17,7 @@ import settingsRoutes from './routes/settings.js';
 import authRoutes from './routes/auth.js';
 import fileRoutes from './routes/files.js';
 import googleOAuthRoutes from './routes/googleOAuth.js';
+import teamRoutes from './routes/team.js';
 
 dotenv.config();
 
@@ -50,6 +51,7 @@ app.use('/api/settings', settingsRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/files', fileRoutes);
 app.use('/api/google', googleOAuthRoutes);
+app.use('/api/team', teamRoutes);
 
 app.use((req, res, next) => {
   if (!req.path.startsWith('/api')) {
