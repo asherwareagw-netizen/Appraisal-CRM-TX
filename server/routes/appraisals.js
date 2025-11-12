@@ -2,19 +2,33 @@ import express from 'express';
 import { pool } from '../db.js';
 import { sendEmail } from '../services/emailService.js';
 import { generateDemandLetterPDF } from './documents.js';
-import { requireAuth, requireOrganization } from '../middleware/auth.js';
+import { requireAuth, requireOrganization, requireRole, loadAppraisalForUser, getUserAppraisalsQuery } from '../middleware/auth.js';
 
 const router = express.Router();
 
 router.get('/', requireAuth, requireOrganization, async (req, res) => {
   try {
-    const result = await pool.query(`
+    const { query, params } = await getUserAppraisalsQuery(req.user.id, req.user.organization_id, req.user.role);
+    
+    const baseQuery = `
       SELECT a.*, c.first_name, c.last_name, c.email as client_email
       FROM appraisals a
       LEFT JOIN clients c ON a.client_id = c.id
-      WHERE a.organization_id = $1
-      ORDER BY a.created_at DESC
-    `, [req.user.organization_id]);
+    `;
+    
+    let finalQuery;
+    if (req.user.role === 'owner' || req.user.role === 'admin') {
+      finalQuery = `${baseQuery} WHERE a.organization_id = $1 ORDER BY a.created_at DESC`;
+    } else {
+      finalQuery = `
+        ${baseQuery}
+        INNER JOIN appraisal_access aa ON a.id = aa.appraisal_id
+        WHERE aa.user_id = $1 AND a.organization_id = $2
+        ORDER BY a.created_at DESC
+      `;
+    }
+    
+    const result = await pool.query(finalQuery, params);
     res.json(result.rows);
   } catch (error) {
     console.error('Error fetching appraisals:', error);
@@ -22,30 +36,25 @@ router.get('/', requireAuth, requireOrganization, async (req, res) => {
   }
 });
 
-router.get('/:id', requireAuth, requireOrganization, async (req, res) => {
+router.get('/:id', requireAuth, requireOrganization, loadAppraisalForUser, async (req, res) => {
   try {
-    const { id } = req.params;
     const result = await pool.query(`
       SELECT a.*, c.*,
         c.id as client_id,
         c.first_name, c.last_name, c.email as client_email, c.phone as client_phone
       FROM appraisals a
       LEFT JOIN clients c ON a.client_id = c.id
-      WHERE a.id = $1 AND a.organization_id = $2
-    `, [id, req.user.organization_id]);
+      WHERE a.id = $1
+    `, [req.appraisal.id]);
     
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Appraisal not found' });
-    }
-    
-    res.json(result.rows[0]);
+    res.json({ ...result.rows[0], canEdit: req.canEdit });
   } catch (error) {
     console.error('Error fetching appraisal:', error);
     res.status(500).json({ error: 'Failed to fetch appraisal' });
   }
 });
 
-router.post('/', requireAuth, requireOrganization, async (req, res) => {
+router.post('/', requireAuth, requireOrganization, requireRole(['owner', 'admin']), async (req, res) => {
   const client = await pool.connect();
   try {
     const {
@@ -81,8 +90,12 @@ router.post('/', requireAuth, requireOrganization, async (req, res) => {
   }
 });
 
-router.put('/:id', requireAuth, requireOrganization, async (req, res) => {
+router.put('/:id', requireAuth, requireOrganization, loadAppraisalForUser, async (req, res) => {
   try {
+    if (!req.canEdit) {
+      return res.status(403).json({ error: 'You do not have edit permission for this appraisal' });
+    }
+    
     const { id } = req.params;
     const updates = req.body;
     
@@ -106,21 +119,17 @@ router.put('/:id', requireAuth, requireOrganization, async (req, res) => {
     }
     
     const setClause = Object.keys(filteredUpdates)
-      .map((key, index) => `${key} = $${index + 3}`)
+      .map((key, index) => `${key} = $${index + 2}`)
       .join(', ');
     
-    const values = [id, req.user.organization_id, ...Object.values(filteredUpdates)];
+    const values = [id, ...Object.values(filteredUpdates)];
     
     const result = await pool.query(`
       UPDATE appraisals
       SET ${setClause}, updated_at = CURRENT_TIMESTAMP
-      WHERE id = $1 AND organization_id = $2
+      WHERE id = $1
       RETURNING *
     `, values);
-    
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Appraisal not found' });
-    }
     
     res.json(result.rows[0]);
   } catch (error) {
@@ -296,7 +305,7 @@ router.post('/:id/sign', async (req, res) => {
   }
 });
 
-router.delete('/:id', requireAuth, requireOrganization, async (req, res) => {
+router.delete('/:id', requireAuth, requireOrganization, requireRole(['owner', 'admin']), async (req, res) => {
   try {
     const { id } = req.params;
     const result = await pool.query('DELETE FROM appraisals WHERE id = $1 AND organization_id = $2 RETURNING *', [id, req.user.organization_id]);

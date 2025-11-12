@@ -1,6 +1,6 @@
 import express from 'express';
 import { pool } from '../db.js';
-import { requireAuth, requireOrganization } from '../middleware/auth.js';
+import { requireAuth, requireOrganization, requireRole } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -33,7 +33,7 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-router.post('/', async (req, res) => {
+router.post('/', requireRole(['owner', 'admin']), async (req, res) => {
   try {
     const {
       first_name,
@@ -110,7 +110,7 @@ router.put('/:id', async (req, res) => {
   }
 });
 
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requireRole(['owner', 'admin']), async (req, res) => {
   try {
     const { id } = req.params;
     const result = await pool.query('DELETE FROM clients WHERE id = $1 AND organization_id = $2 RETURNING *', [id, req.user.organization_id]);
