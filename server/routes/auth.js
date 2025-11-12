@@ -1,8 +1,149 @@
 import express from 'express';
 import { google } from 'googleapis';
 import { pool } from '../db.js';
+import { createUser, createOrganization, verifyPassword, createSession, deleteSession, getSessionUser } from '../services/authService.js';
 
 const router = express.Router();
+
+router.post('/signup', async (req, res) => {
+  try {
+    const { email, password, firstName, lastName, organizationName } = req.body;
+
+    if (!email || !password || !organizationName) {
+      return res.status(400).json({ error: 'Email, password, and organization name are required' });
+    }
+
+    const existingUser = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
+    if (existingUser.rows.length > 0) {
+      return res.status(400).json({ error: 'Email already registered' });
+    }
+
+    const user = await createUser(email, password, firstName, lastName);
+
+    const organization = await createOrganization(organizationName, user.id);
+
+    const session = await createSession(user.id);
+
+    res.cookie('session_token', session.sessionToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 30 * 24 * 60 * 60 * 1000
+    });
+
+    res.json({
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.first_name,
+        lastName: user.last_name
+      },
+      organization
+    });
+  } catch (error) {
+    console.error('Signup error:', error);
+    res.status(500).json({ error: 'Failed to create account' });
+  }
+});
+
+router.post('/login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({ error: 'Email and password are required' });
+    }
+
+    const result = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
+    
+    if (result.rows.length === 0) {
+      return res.status(401).json({ error: 'Invalid email or password' });
+    }
+
+    const user = result.rows[0];
+
+    const isValidPassword = await verifyPassword(password, user.password_hash);
+
+    if (!isValidPassword) {
+      return res.status(401).json({ error: 'Invalid email or password' });
+    }
+
+    const session = await createSession(user.id);
+
+    res.cookie('session_token', session.sessionToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 30 * 24 * 60 * 60 * 1000
+    });
+
+    res.json({
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.first_name,
+        lastName: user.last_name
+      }
+    });
+  } catch (error) {
+    console.error('Login error:', error);
+    res.status(500).json({ error: 'Failed to login' });
+  }
+});
+
+router.post('/logout', async (req, res) => {
+  try {
+    const sessionToken = req.cookies?.session_token;
+
+    if (sessionToken) {
+      await deleteSession(sessionToken);
+    }
+
+    res.clearCookie('session_token');
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Logout error:', error);
+    res.status(500).json({ error: 'Failed to logout' });
+  }
+});
+
+router.get('/me', async (req, res) => {
+  try {
+    const sessionToken = req.cookies?.session_token;
+
+    if (!sessionToken) {
+      return res.status(401).json({ error: 'Not authenticated' });
+    }
+
+    const user = await getSessionUser(sessionToken);
+
+    if (!user) {
+      res.clearCookie('session_token');
+      return res.status(401).json({ error: 'Session expired' });
+    }
+
+    const orgsResult = await pool.query(`
+      SELECT o.*, ou.role
+      FROM organizations o
+      JOIN organization_users ou ON o.id = ou.organization_id
+      WHERE ou.user_id = $1 AND ou.status = 'active'
+    `, [user.id]);
+
+    res.json({
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.first_name,
+        lastName: user.last_name
+      },
+      organization: orgsResult.rows[0] || null
+    });
+  } catch (error) {
+    console.error('Get current user error:', error);
+    res.status(500).json({ error: 'Failed to get user info' });
+  }
+});
 
 const SCOPES = [
   'https://www.googleapis.com/auth/gmail.send',

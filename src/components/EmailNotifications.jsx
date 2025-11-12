@@ -1,19 +1,35 @@
 import { useState, useEffect } from 'react';
+import { useAuth } from '../contexts/AuthContext';
 
 function EmailNotifications() {
+  const { isAuthenticated } = useAuth();
   const [notifications, setNotifications] = useState([]);
   const [selectedNotification, setSelectedNotification] = useState(null);
   const [showModal, setShowModal] = useState(false);
 
   useEffect(() => {
+    if (!isAuthenticated) return;
+    
     fetchNotifications();
     const interval = setInterval(fetchNotifications, 30000);
     return () => clearInterval(interval);
-  }, []);
+  }, [isAuthenticated]);
 
   const fetchNotifications = async () => {
+    if (!isAuthenticated) return;
+    
     try {
-      const response = await fetch('/api/gmail/notifications');
+      const response = await fetch('/api/gmail/notifications', {
+        credentials: 'include'
+      });
+      
+      if (!response.ok) {
+        if (response.status === 401) {
+          return;
+        }
+        throw new Error('Failed to fetch notifications');
+      }
+      
       const data = await response.json();
       
       if (data.length > 0 && data.length > notifications.length) {

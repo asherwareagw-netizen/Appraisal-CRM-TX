@@ -1,4 +1,5 @@
-import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
 import Dashboard from './pages/Dashboard';
 import Appraisals from './pages/Appraisals';
 import AppraisalDetail from './pages/AppraisalDetail';
@@ -10,19 +11,43 @@ import CarrierManagement from './pages/CarrierManagement';
 import CalendarManagement from './pages/CalendarManagement';
 import EmailInbox from './pages/EmailInbox';
 import Settings from './pages/Settings';
+import Login from './pages/Login';
+import Signup from './pages/Signup';
 import EmailNotifications from './components/EmailNotifications';
 import './App.css';
 
+function ProtectedRoute({ children }) {
+  const { isAuthenticated, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="container">
+        <div className="loading">
+          <div className="spinner"></div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return children;
+}
+
 function Navigation() {
   const location = useLocation();
+  const { isAuthenticated, user, logout } = useAuth();
   
   const isActive = (path) => {
     return location.pathname === path || location.pathname.startsWith(path + '/');
   };
   
   const isSignaturePage = location.pathname.startsWith('/sign/');
+  const isAuthPage = location.pathname === '/login' || location.pathname === '/signup';
   
-  if (isSignaturePage) {
+  if (isSignaturePage || isAuthPage || !isAuthenticated) {
     return null;
   }
   
@@ -74,6 +99,11 @@ function Navigation() {
               Settings
             </Link>
           </li>
+          <li>
+            <button onClick={logout} className="btn btn-secondary" style={{ padding: '8px 16px', fontSize: '14px' }}>
+              Logout
+            </button>
+          </li>
         </ul>
       </div>
     </nav>
@@ -83,25 +113,30 @@ function Navigation() {
 function App() {
   return (
     <Router>
-      <div className="app">
-        <Navigation />
-        <EmailNotifications />
-        <main className="main-content">
-          <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/appraisals" element={<Appraisals />} />
-            <Route path="/appraisals/:id" element={<AppraisalDetail />} />
-            <Route path="/clients" element={<Clients />} />
-            <Route path="/inspections" element={<Inspections />} />
-            <Route path="/inspections/:id/form" element={<InspectionForm />} />
-            <Route path="/carriers" element={<CarrierManagement />} />
-            <Route path="/calendar" element={<CalendarManagement />} />
-            <Route path="/inbox" element={<EmailInbox />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route path="/sign/:appraisalId" element={<SignaturePage />} />
-          </Routes>
-        </main>
-      </div>
+      <AuthProvider>
+        <div className="app">
+          <Navigation />
+          <EmailNotifications />
+          <main className="main-content">
+            <Routes>
+              <Route path="/login" element={<Login />} />
+              <Route path="/signup" element={<Signup />} />
+              <Route path="/sign/:appraisalId" element={<SignaturePage />} />
+              
+              <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+              <Route path="/appraisals" element={<ProtectedRoute><Appraisals /></ProtectedRoute>} />
+              <Route path="/appraisals/:id" element={<ProtectedRoute><AppraisalDetail /></ProtectedRoute>} />
+              <Route path="/clients" element={<ProtectedRoute><Clients /></ProtectedRoute>} />
+              <Route path="/inspections" element={<ProtectedRoute><Inspections /></ProtectedRoute>} />
+              <Route path="/inspections/:id/form" element={<ProtectedRoute><InspectionForm /></ProtectedRoute>} />
+              <Route path="/carriers" element={<ProtectedRoute><CarrierManagement /></ProtectedRoute>} />
+              <Route path="/calendar" element={<ProtectedRoute><CalendarManagement /></ProtectedRoute>} />
+              <Route path="/inbox" element={<ProtectedRoute><EmailInbox /></ProtectedRoute>} />
+              <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
+            </Routes>
+          </main>
+        </div>
+      </AuthProvider>
     </Router>
   );
 }
