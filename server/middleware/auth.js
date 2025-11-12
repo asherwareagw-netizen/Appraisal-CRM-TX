@@ -21,17 +21,24 @@ export async function authMiddleware(req, res, next) {
 
     const organizations = await getUserOrganizations(user.id);
 
-    req.user = {
-      id: user.id,
-      email: user.email,
-      firstName: user.first_name,
-      lastName: user.last_name
-    };
-
     req.userOrganizations = organizations;
 
     if (organizations.length > 0) {
       req.organization = organizations[0];
+      req.user = {
+        id: user.id,
+        email: user.email,
+        firstName: user.first_name,
+        lastName: user.last_name,
+        organization_id: organizations[0].id
+      };
+    } else {
+      req.user = {
+        id: user.id,
+        email: user.email,
+        firstName: user.first_name,
+        lastName: user.last_name
+      };
     }
 
     next();

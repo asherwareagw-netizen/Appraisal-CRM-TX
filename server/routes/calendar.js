@@ -1,15 +1,19 @@
 import express from 'express';
 import { pool } from '../db.js';
+import { requireAuth, requireOrganization } from '../middleware/auth.js';
 
 const router = express.Router();
+
+router.use(requireAuth);
+router.use(requireOrganization);
 
 router.get('/availability', async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT * FROM inspection_availability 
-      WHERE is_active = true 
+      WHERE is_active = true AND organization_id = $1
       ORDER BY day_of_week, start_time
-    `);
+    `, [req.user.organization_id]);
     
     res.json(result.rows);
   } catch (error) {
@@ -37,10 +41,10 @@ router.post('/availability', async (req, res) => {
     }
     
     const result = await pool.query(`
-      INSERT INTO inspection_availability (day_of_week, start_time, end_time)
-      VALUES ($1, $2, $3)
+      INSERT INTO inspection_availability (day_of_week, start_time, end_time, organization_id)
+      VALUES ($1, $2, $3, $4)
       RETURNING *
-    `, [day_of_week, start_time, end_time]);
+    `, [day_of_week, start_time, end_time, req.user.organization_id]);
     
     res.json(result.rows[0]);
   } catch (error) {
@@ -73,9 +77,9 @@ router.put('/availability/:id', async (req, res) => {
           end_time = COALESCE($3, end_time),
           is_active = COALESCE($4, is_active),
           updated_at = CURRENT_TIMESTAMP
-      WHERE id = $5
+      WHERE id = $5 AND organization_id = $6
       RETURNING *
-    `, [day_of_week, start_time, end_time, is_active, id]);
+    `, [day_of_week, start_time, end_time, is_active, id, req.user.organization_id]);
     
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Availability block not found' });
@@ -92,7 +96,7 @@ router.delete('/availability/:id', async (req, res) => {
   try {
     const { id } = req.params;
     
-    await pool.query('DELETE FROM inspection_availability WHERE id = $1', [id]);
+    await pool.query('DELETE FROM inspection_availability WHERE id = $1 AND organization_id = $2', [id, req.user.organization_id]);
     
     res.json({ success: true, message: 'Availability block deleted' });
   } catch (error) {

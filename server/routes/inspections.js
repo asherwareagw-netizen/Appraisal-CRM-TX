@@ -1,15 +1,19 @@
 import express from 'express';
 import { pool } from '../db.js';
 import { createCalendarEvent } from '../services/googleCalendarService.js';
+import { requireAuth, requireOrganization } from '../middleware/auth.js';
 
 const router = express.Router();
+
+router.use(requireAuth);
+router.use(requireOrganization);
 
 router.get('/appraisal/:appraisalId', async (req, res) => {
   try {
     const { appraisalId } = req.params;
     const result = await pool.query(
-      'SELECT * FROM inspections WHERE appraisal_id = $1 ORDER BY created_at DESC',
-      [appraisalId]
+      'SELECT i.* FROM inspections i JOIN appraisals a ON i.appraisal_id = a.id WHERE i.appraisal_id = $1 AND a.organization_id = $2 ORDER BY i.created_at DESC',
+      [appraisalId, req.user.organization_id]
     );
     res.json(result.rows);
   } catch (error) {
@@ -21,7 +25,7 @@ router.get('/appraisal/:appraisalId', async (req, res) => {
 router.get('/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const result = await pool.query('SELECT * FROM inspections WHERE id = $1', [id]);
+    const result = await pool.query('SELECT i.* FROM inspections i JOIN appraisals a ON i.appraisal_id = a.id WHERE i.id = $1 AND a.organization_id = $2', [id, req.user.organization_id]);
     
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Inspection not found' });
@@ -47,8 +51,8 @@ router.post('/', async (req, res) => {
       SELECT a.*, c.first_name, c.last_name, a.property_address, a.property_city, a.property_state, a.property_zip
       FROM appraisals a
       LEFT JOIN clients c ON a.client_id = c.id
-      WHERE a.id = $1
-    `, [appraisal_id]);
+      WHERE a.id = $1 AND a.organization_id = $2
+    `, [appraisal_id, req.user.organization_id]);
     
     if (appraisalResult.rows.length === 0) {
       return res.status(404).json({ error: 'Appraisal not found' });
@@ -104,8 +108,8 @@ router.put('/:id', async (req, res) => {
     const { inspection_data, status, completed_date } = req.body;
     
     const currentInspection = await pool.query(
-      'SELECT * FROM inspections WHERE id = $1',
-      [id]
+      'SELECT i.* FROM inspections i JOIN appraisals a ON i.appraisal_id = a.id WHERE i.id = $1 AND a.organization_id = $2',
+      [id, req.user.organization_id]
     );
     
     if (currentInspection.rows.length === 0) {

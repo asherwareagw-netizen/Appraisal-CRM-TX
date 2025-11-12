@@ -1,8 +1,12 @@
 import express from 'express';
 import { pool } from '../db.js';
 import { scanGmailInbox } from '../services/gmailService.js';
+import { requireAuth, requireOrganization } from '../middleware/auth.js';
 
 const router = express.Router();
+
+router.use(requireAuth);
+router.use(requireOrganization);
 
 router.post('/scan-inbox', async (req, res) => {
   try {
@@ -39,8 +43,8 @@ router.post('/scan-inbox', async (req, res) => {
         SELECT a.id, c.claim_number, c.first_name, c.last_name, c.email
         FROM appraisals a
         LEFT JOIN clients c ON a.client_id = c.id
-        WHERE c.claim_number IS NOT NULL OR c.email IS NOT NULL
-      `);
+        WHERE (c.claim_number IS NOT NULL OR c.email IS NOT NULL) AND a.organization_id = $1
+      `, [req.user.organization_id]);
       
       for (const appraisal of appraisalsResult.rows) {
         if (appraisal.claim_number && searchText.includes(appraisal.claim_number.toLowerCase())) {
@@ -107,10 +111,10 @@ router.get('/notifications', async (req, res) => {
       FROM incoming_email_notifications n
       LEFT JOIN appraisals a ON n.matched_appraisal_id = a.id
       LEFT JOIN clients c ON a.client_id = c.id
-      WHERE n.status = 'pending'
+      WHERE n.status = 'pending' AND a.organization_id = $1
       ORDER BY n.received_date DESC
       LIMIT 50
-    `);
+    `, [req.user.organization_id]);
     
     res.json(result.rows);
   } catch (error) {

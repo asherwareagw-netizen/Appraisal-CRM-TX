@@ -2,6 +2,7 @@ import express from 'express';
 import multer from 'multer';
 import { parse } from 'csv-parse/sync';
 import { pool } from '../db.js';
+import { requireAuth, requireOrganization } from '../middleware/auth.js';
 
 const upload = multer({ 
   storage: multer.memoryStorage(),
@@ -16,13 +17,16 @@ const upload = multer({
 });
 const router = express.Router();
 
+router.use(requireAuth);
+router.use(requireOrganization);
+
 router.get('/', async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT * FROM carriers 
-      WHERE is_active = true 
+      WHERE is_active = true AND organization_id = $1
       ORDER BY company_name
-    `);
+    `, [req.user.organization_id]);
     res.json(result.rows);
   } catch (error) {
     console.error('Error fetching carriers:', error);
@@ -33,7 +37,7 @@ router.get('/', async (req, res) => {
 router.get('/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const result = await pool.query('SELECT * FROM carriers WHERE id = $1', [id]);
+    const result = await pool.query('SELECT * FROM carriers WHERE id = $1 AND organization_id = $2', [id, req.user.organization_id]);
     
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Carrier not found' });
@@ -55,10 +59,10 @@ router.post('/', async (req, res) => {
     }
     
     const result = await pool.query(`
-      INSERT INTO carriers (company_name, email_address, phone, notes)
-      VALUES ($1, $2, $3, $4)
+      INSERT INTO carriers (company_name, email_address, phone, notes, organization_id)
+      VALUES ($1, $2, $3, $4, $5)
       RETURNING *
-    `, [company_name, email_address, phone, notes]);
+    `, [company_name, email_address, phone, notes, req.user.organization_id]);
     
     res.status(201).json(result.rows[0]);
   } catch (error) {
@@ -82,9 +86,9 @@ router.put('/:id', async (req, res) => {
           phone = COALESCE($3, phone),
           notes = COALESCE($4, notes),
           updated_at = CURRENT_TIMESTAMP
-      WHERE id = $5
+      WHERE id = $5 AND organization_id = $6
       RETURNING *
-    `, [company_name, email_address, phone, notes, id]);
+    `, [company_name, email_address, phone, notes, id, req.user.organization_id]);
     
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Carrier not found' });
@@ -105,9 +109,9 @@ router.delete('/:id', async (req, res) => {
       UPDATE carriers
       SET is_active = false,
           updated_at = CURRENT_TIMESTAMP
-      WHERE id = $1
+      WHERE id = $1 AND organization_id = $2
       RETURNING *
-    `, [id]);
+    `, [id, req.user.organization_id]);
     
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Carrier not found' });

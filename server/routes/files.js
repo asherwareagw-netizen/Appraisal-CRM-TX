@@ -4,8 +4,12 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { pool } from '../db.js';
 import fs from 'fs';
+import { requireAuth, requireOrganization } from '../middleware/auth.js';
 
 const router = express.Router();
+
+router.use(requireAuth);
+router.use(requireOrganization);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -39,6 +43,11 @@ router.post('/upload/:appraisal_id', upload.single('file'), async (req, res) => 
       return res.status(400).json({ error: 'No file uploaded' });
     }
 
+    const appraisalCheck = await pool.query('SELECT id FROM appraisals WHERE id = $1 AND organization_id = $2', [appraisal_id, req.user.organization_id]);
+    if (appraisalCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Appraisal not found' });
+    }
+
     const result = await pool.query(`
       INSERT INTO appraisal_files 
       (appraisal_id, file_name, original_name, file_path, file_size, mime_type, uploaded_by)
@@ -51,7 +60,7 @@ router.post('/upload/:appraisal_id', upload.single('file'), async (req, res) => 
       req.file.path,
       req.file.size,
       req.file.mimetype,
-      'current_user'
+      req.user.email
     ]);
 
     res.json({
@@ -69,10 +78,11 @@ router.get('/appraisal/:appraisal_id', async (req, res) => {
     const { appraisal_id } = req.params;
     
     const result = await pool.query(`
-      SELECT * FROM appraisal_files
-      WHERE appraisal_id = $1
-      ORDER BY created_at DESC
-    `, [appraisal_id]);
+      SELECT f.* FROM appraisal_files f
+      JOIN appraisals a ON f.appraisal_id = a.id
+      WHERE f.appraisal_id = $1 AND a.organization_id = $2
+      ORDER BY f.created_at DESC
+    `, [appraisal_id, req.user.organization_id]);
 
     res.json(result.rows);
   } catch (error) {
@@ -86,8 +96,10 @@ router.get('/download/:file_id', async (req, res) => {
     const { file_id } = req.params;
     
     const result = await pool.query(`
-      SELECT * FROM appraisal_files WHERE id = $1
-    `, [file_id]);
+      SELECT f.* FROM appraisal_files f
+      JOIN appraisals a ON f.appraisal_id = a.id
+      WHERE f.id = $1 AND a.organization_id = $2
+    `, [file_id, req.user.organization_id]);
 
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'File not found' });
@@ -112,8 +124,10 @@ router.delete('/:file_id', async (req, res) => {
     const { file_id } = req.params;
     
     const result = await pool.query(`
-      SELECT * FROM appraisal_files WHERE id = $1
-    `, [file_id]);
+      SELECT f.* FROM appraisal_files f
+      JOIN appraisals a ON f.appraisal_id = a.id
+      WHERE f.id = $1 AND a.organization_id = $2
+    `, [file_id, req.user.organization_id]);
 
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'File not found' });

@@ -2,17 +2,19 @@ import express from 'express';
 import { pool } from '../db.js';
 import { sendEmail } from '../services/emailService.js';
 import { generateDemandLetterPDF } from './documents.js';
+import { requireAuth, requireOrganization } from '../middleware/auth.js';
 
 const router = express.Router();
 
-router.get('/', async (req, res) => {
+router.get('/', requireAuth, requireOrganization, async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT a.*, c.first_name, c.last_name, c.email as client_email
       FROM appraisals a
       LEFT JOIN clients c ON a.client_id = c.id
+      WHERE a.organization_id = $1
       ORDER BY a.created_at DESC
-    `);
+    `, [req.user.organization_id]);
     res.json(result.rows);
   } catch (error) {
     console.error('Error fetching appraisals:', error);
@@ -20,7 +22,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-router.get('/:id', async (req, res) => {
+router.get('/:id', requireAuth, requireOrganization, async (req, res) => {
   try {
     const { id } = req.params;
     const result = await pool.query(`
@@ -29,8 +31,8 @@ router.get('/:id', async (req, res) => {
         c.first_name, c.last_name, c.email as client_email, c.phone as client_phone
       FROM appraisals a
       LEFT JOIN clients c ON a.client_id = c.id
-      WHERE a.id = $1
-    `, [id]);
+      WHERE a.id = $1 AND a.organization_id = $2
+    `, [id, req.user.organization_id]);
     
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Appraisal not found' });
@@ -43,7 +45,7 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-router.post('/', async (req, res) => {
+router.post('/', requireAuth, requireOrganization, async (req, res) => {
   const client = await pool.connect();
   try {
     const {
@@ -62,11 +64,11 @@ router.post('/', async (req, res) => {
     const result = await client.query(`
       INSERT INTO appraisals (
         client_id, property_address, property_city, property_state, property_zip,
-        loss_date, loss_type, notes, status
+        loss_date, loss_type, notes, status, organization_id
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'draft')
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'draft', $9)
       RETURNING *
-    `, [client_id, property_address, property_city, property_state || 'TX', property_zip, loss_date, loss_type, notes]);
+    `, [client_id, property_address, property_city, property_state || 'TX', property_zip, loss_date, loss_type, notes, req.user.organization_id]);
     
     await client.query('COMMIT');
     res.status(201).json(result.rows[0]);
@@ -79,7 +81,7 @@ router.post('/', async (req, res) => {
   }
 });
 
-router.put('/:id', async (req, res) => {
+router.put('/:id', requireAuth, requireOrganization, async (req, res) => {
   try {
     const { id } = req.params;
     const updates = req.body;
@@ -104,15 +106,15 @@ router.put('/:id', async (req, res) => {
     }
     
     const setClause = Object.keys(filteredUpdates)
-      .map((key, index) => `${key} = $${index + 2}`)
+      .map((key, index) => `${key} = $${index + 3}`)
       .join(', ');
     
-    const values = [id, ...Object.values(filteredUpdates)];
+    const values = [id, req.user.organization_id, ...Object.values(filteredUpdates)];
     
     const result = await pool.query(`
       UPDATE appraisals
       SET ${setClause}, updated_at = CURRENT_TIMESTAMP
-      WHERE id = $1
+      WHERE id = $1 AND organization_id = $2
       RETURNING *
     `, values);
     
@@ -294,10 +296,10 @@ router.post('/:id/sign', async (req, res) => {
   }
 });
 
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requireAuth, requireOrganization, async (req, res) => {
   try {
     const { id } = req.params;
-    const result = await pool.query('DELETE FROM appraisals WHERE id = $1 RETURNING *', [id]);
+    const result = await pool.query('DELETE FROM appraisals WHERE id = $1 AND organization_id = $2 RETURNING *', [id, req.user.organization_id]);
     
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Appraisal not found' });
@@ -310,7 +312,7 @@ router.delete('/:id', async (req, res) => {
   }
 });
 
-router.post('/:id/update-status', async (req, res) => {
+router.post('/:id/update-status', requireAuth, requireOrganization, async (req, res) => {
   try {
     const { id } = req.params;
     const { status, additionalData } = req.body;
@@ -332,15 +334,15 @@ router.post('/:id/update-status', async (req, res) => {
     }
     
     const setClause = Object.keys(updateFields)
-      .map((key, index) => `${key} = $${index + 2}`)
+      .map((key, index) => `${key} = $${index + 3}`)
       .join(', ');
     
-    const values = [id, ...Object.values(updateFields)];
+    const values = [id, req.user.organization_id, ...Object.values(updateFields)];
     
     const result = await pool.query(`
       UPDATE appraisals
       SET ${setClause}, updated_at = CURRENT_TIMESTAMP
-      WHERE id = $1
+      WHERE id = $1 AND organization_id = $2
       RETURNING *
     `, values);
     

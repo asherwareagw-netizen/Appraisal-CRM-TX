@@ -292,6 +292,128 @@ export async function initializeDatabase() {
       WHERE NOT EXISTS (SELECT 1 FROM google_oauth_tokens WHERE id = 1)
     `);
     
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS organizations (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id SERIAL PRIMARY KEY,
+        email VARCHAR(255) NOT NULL UNIQUE,
+        password_hash VARCHAR(255) NOT NULL,
+        first_name VARCHAR(100),
+        last_name VARCHAR(100),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS organization_users (
+        id SERIAL PRIMARY KEY,
+        organization_id INTEGER REFERENCES organizations(id) ON DELETE CASCADE,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        role VARCHAR(50) DEFAULT 'user',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(organization_id, user_id)
+      )
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS sessions (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        session_token VARCHAR(255) NOT NULL UNIQUE,
+        expires_at TIMESTAMP NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(session_token)
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at)
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS appraisal_files (
+        id SERIAL PRIMARY KEY,
+        appraisal_id INTEGER REFERENCES appraisals(id) ON DELETE CASCADE,
+        file_name VARCHAR(255) NOT NULL,
+        original_name VARCHAR(255) NOT NULL,
+        file_path TEXT NOT NULL,
+        file_size INTEGER,
+        mime_type VARCHAR(100),
+        uploaded_by VARCHAR(255),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      DO $$ BEGIN
+        ALTER TABLE clients ADD COLUMN IF NOT EXISTS organization_id INTEGER REFERENCES organizations(id) ON DELETE CASCADE;
+      EXCEPTION
+        WHEN duplicate_column THEN NULL;
+      END $$;
+    `);
+    
+    await client.query(`
+      DO $$ BEGIN
+        ALTER TABLE appraisals ADD COLUMN IF NOT EXISTS organization_id INTEGER REFERENCES organizations(id) ON DELETE CASCADE;
+      EXCEPTION
+        WHEN duplicate_column THEN NULL;
+      END $$;
+    `);
+    
+    await client.query(`
+      DO $$ BEGIN
+        ALTER TABLE carriers ADD COLUMN IF NOT EXISTS organization_id INTEGER REFERENCES organizations(id) ON DELETE CASCADE;
+      EXCEPTION
+        WHEN duplicate_column THEN NULL;
+      END $$;
+    `);
+    
+    await client.query(`
+      DO $$ BEGIN
+        ALTER TABLE inspection_availability ADD COLUMN IF NOT EXISTS organization_id INTEGER REFERENCES organizations(id) ON DELETE CASCADE;
+      EXCEPTION
+        WHEN duplicate_column THEN NULL;
+      END $$;
+    `);
+    
+    await client.query(`
+      INSERT INTO organizations (id, name)
+      SELECT 1, 'Default Organization'
+      WHERE NOT EXISTS (SELECT 1 FROM organizations WHERE id = 1)
+    `);
+    
+    await client.query(`
+      UPDATE clients SET organization_id = 1
+      WHERE organization_id IS NULL
+    `);
+    
+    await client.query(`
+      UPDATE appraisals SET organization_id = 1
+      WHERE organization_id IS NULL
+    `);
+    
+    await client.query(`
+      UPDATE carriers SET organization_id = 1
+      WHERE organization_id IS NULL
+    `);
+    
+    await client.query(`
+      UPDATE inspection_availability SET organization_id = 1
+      WHERE organization_id IS NULL
+    `);
+    
     await client.query('COMMIT');
     console.log('Database initialized successfully');
   } catch (error) {
