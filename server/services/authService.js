@@ -1,6 +1,7 @@
 import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import { pool } from '../db.js';
+import { seedDefaultCarriers } from './carrierSeedService.js';
 
 const SALT_ROUNDS = 10;
 const SESSION_DURATION_DAYS = 30;
@@ -92,6 +93,8 @@ export async function createOrganization(name, creatorUserId) {
       INSERT INTO organization_users (organization_id, user_id, role, status)
       VALUES ($1, $2, 'admin', 'active')
     `, [organization.id, creatorUserId]);
+
+    await seedDefaultCarriers(client, organization.id);
 
     await client.query('COMMIT');
 

@@ -204,13 +204,44 @@ export async function initializeDatabase() {
     await client.query(`
       CREATE TABLE IF NOT EXISTS carriers (
         id SERIAL PRIMARY KEY,
-        company_name VARCHAR(255) NOT NULL UNIQUE,
+        company_name VARCHAR(255) NOT NULL,
         email_address VARCHAR(255),
-        phone VARCHAR(20),
+        phone VARCHAR(50),
         notes TEXT,
         is_active BOOLEAN DEFAULT TRUE,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      DO $$ BEGIN
+        ALTER TABLE carriers ALTER COLUMN phone TYPE VARCHAR(50);
+      EXCEPTION
+        WHEN others THEN NULL;
+      END $$;
+    `);
+    
+    await client.query(`
+      DO $$ BEGIN
+        ALTER TABLE carriers DROP CONSTRAINT IF EXISTS carriers_company_name_key;
+      EXCEPTION
+        WHEN undefined_object THEN NULL;
+      END $$;
+    `);
+    
+    await client.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS carriers_org_name_unique 
+      ON carriers(organization_id, company_name)
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS default_carrier_seeds (
+        id SERIAL PRIMARY KEY,
+        organization_id INTEGER REFERENCES organizations(id) ON DELETE CASCADE,
+        version INTEGER NOT NULL,
+        seeded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(organization_id, version)
       )
     `);
     
