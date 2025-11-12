@@ -273,6 +273,25 @@ export async function initializeDatabase() {
       WHERE NOT EXISTS (SELECT 1 FROM user_settings WHERE id = 1)
     `);
     
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS google_oauth_tokens (
+        id SERIAL PRIMARY KEY,
+        access_token TEXT NOT NULL,
+        refresh_token TEXT,
+        token_type VARCHAR(50),
+        expiry_date BIGINT,
+        scope TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      INSERT INTO google_oauth_tokens (id, access_token)
+      SELECT 1, 'placeholder'
+      WHERE NOT EXISTS (SELECT 1 FROM google_oauth_tokens WHERE id = 1)
+    `);
+    
     await client.query('COMMIT');
     console.log('Database initialized successfully');
   } catch (error) {

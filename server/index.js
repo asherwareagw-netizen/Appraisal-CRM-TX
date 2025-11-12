@@ -12,6 +12,8 @@ import carrierRoutes from './routes/carriers.js';
 import gmailRoutes from './routes/gmail.js';
 import calendarRoutes from './routes/calendar.js';
 import settingsRoutes from './routes/settings.js';
+import authRoutes from './routes/auth.js';
+import fileRoutes from './routes/files.js';
 
 dotenv.config();
 
@@ -35,6 +37,8 @@ app.use('/api/carriers', carrierRoutes);
 app.use('/api/gmail', gmailRoutes);
 app.use('/api/calendar', calendarRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/auth', authRoutes);
+app.use('/api/files', fileRoutes);
 
 app.use((req, res, next) => {
   if (!req.path.startsWith('/api')) {

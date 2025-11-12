@@ -1,8 +1,8 @@
-import { getUncachableGoogleCalendarClient } from './calendarClient.js';
+import { getCalendarClient } from './googleOAuthClient.js';
 
 export async function createCalendarEvent({ summary, description, startTime, endTime, location }) {
   try {
-    const calendar = await getUncachableGoogleCalendarClient();
+    const calendar = await getCalendarClient();
     
     const event = {
       summary,
@@ -46,7 +46,7 @@ export async function createCalendarEvent({ summary, description, startTime, end
 
 export async function updateCalendarEvent({ eventId, summary, description, startTime, endTime, location }) {
   try {
-    const calendar = await getUncachableGoogleCalendarClient();
+    const calendar = await getCalendarClient();
     
     const event = {
       summary,
@@ -83,7 +83,7 @@ export async function updateCalendarEvent({ eventId, summary, description, start
 
 export async function deleteCalendarEvent({ eventId }) {
   try {
-    const calendar = await getUncachableGoogleCalendarClient();
+    const calendar = await getCalendarClient();
     
     await calendar.events.delete({
       calendarId: 'primary',

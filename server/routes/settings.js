@@ -98,4 +98,126 @@ router.get('/integration-status', async (req, res) => {
   }
 });
 
+router.post('/connect-gmail', async (req, res) => {
+  try {
+    const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
+    const xReplitToken = process.env.REPL_IDENTITY 
+      ? 'repl ' + process.env.REPL_IDENTITY 
+      : process.env.WEB_REPL_RENEWAL 
+      ? 'depl ' + process.env.WEB_REPL_RENEWAL 
+      : null;
+
+    if (!xReplitToken || !hostname) {
+      return res.status(500).json({ error: 'Replit environment not configured' });
+    }
+
+    const createResponse = await fetch(
+      'https://' + hostname + '/api/v2/connection',
+      {
+        method: 'POST',
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+          'X_REPLIT_TOKEN': xReplitToken
+        },
+        body: JSON.stringify({
+          connector_name: 'google-mail'
+        })
+      }
+    );
+
+    const connectionData = await createResponse.json();
+    
+    console.log('Gmail connection response:', JSON.stringify(connectionData, null, 2));
+    
+    if (connectionData.setup_url) {
+      res.json({ setupUrl: connectionData.setup_url });
+    } else if (connectionData.id) {
+      const checkResponse = await fetch(
+        'https://' + hostname + '/api/v2/connection/' + connectionData.id,
+        {
+          headers: {
+            'Accept': 'application/json',
+            'X_REPLIT_TOKEN': xReplitToken
+          }
+        }
+      );
+      const connectionDetails = await checkResponse.json();
+      console.log('Gmail connection details:', JSON.stringify(connectionDetails, null, 2));
+      
+      if (connectionDetails.setup_url) {
+        res.json({ setupUrl: connectionDetails.setup_url });
+      } else {
+        res.json({ message: 'Gmail connection created. Setup URL: ' + (connectionDetails.setup_url || 'not available'), data: connectionData });
+      }
+    } else {
+      res.json({ message: 'Gmail connection initiated. Please check for a setup prompt.', data: connectionData });
+    }
+  } catch (error) {
+    console.error('Error initiating Gmail connection:', error);
+    res.status(500).json({ error: 'Failed to initiate Gmail connection' });
+  }
+});
+
+router.post('/connect-calendar', async (req, res) => {
+  try {
+    const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
+    const xReplitToken = process.env.REPL_IDENTITY 
+      ? 'repl ' + process.env.REPL_IDENTITY 
+      : process.env.WEB_REPL_RENEWAL 
+      ? 'depl ' + process.env.WEB_REPL_RENEWAL 
+      : null;
+
+    if (!xReplitToken || !hostname) {
+      return res.status(500).json({ error: 'Replit environment not configured' });
+    }
+
+    const createResponse = await fetch(
+      'https://' + hostname + '/api/v2/connection',
+      {
+        method: 'POST',
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+          'X_REPLIT_TOKEN': xReplitToken
+        },
+        body: JSON.stringify({
+          connector_name: 'google-calendar'
+        })
+      }
+    );
+
+    const connectionData = await createResponse.json();
+    
+    console.log('Calendar connection response:', JSON.stringify(connectionData, null, 2));
+    
+    if (connectionData.setup_url) {
+      res.json({ setupUrl: connectionData.setup_url });
+    } else if (connectionData.id) {
+      const checkResponse = await fetch(
+        'https://' + hostname + '/api/v2/connection/' + connectionData.id,
+        {
+          headers: {
+            'Accept': 'application/json',
+            'X_REPLIT_TOKEN': xReplitToken
+          }
+        }
+      );
+      const connectionDetails = await checkResponse.json();
+      console.log('Calendar connection details:', JSON.stringify(connectionDetails, null, 2));
+      
+      if (connectionDetails.setup_url) {
+        res.json({ setupUrl: connectionDetails.setup_url });
+      } else {
+        res.json({ message: 'Calendar connection created. Setup URL: ' + (connectionDetails.setup_url || 'not available'), data: connectionData });
+      }
+    } else {
+      res.json({ message: 'Google Calendar connection initiated. Please check for a setup prompt.', data: connectionData });
+    }
+  } catch (error) {
+    console.error('Error initiating Calendar connection:', error);
+    res.status(500).json({ error: 'Failed to initiate Calendar connection' });
+  }
+});
+
 export default router;

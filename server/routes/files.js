@@ -1,0 +1,137 @@
+import express from 'express';
+import multer from 'multer';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { pool } from '../db.js';
+import fs from 'fs';
+
+const router = express.Router();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const uploadDir = path.join(__dirname, '../../uploads');
+    if (!fs.existsSync(uploadDir)) {
+      fs.mkdirSync(uploadDir, { recursive: true });
+    }
+    cb(null, uploadDir);
+  },
+  filename: (req, file, cb) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, uniqueSuffix + '-' + file.originalname);
+  }
+});
+
+const upload = multer({ 
+  storage: storage,
+  limits: {
+    fileSize: 50 * 1024 * 1024
+  }
+});
+
+router.post('/upload/:appraisal_id', upload.single('file'), async (req, res) => {
+  try {
+    const { appraisal_id } = req.params;
+    
+    if (!req.file) {
+      return res.status(400).json({ error: 'No file uploaded' });
+    }
+
+    const result = await pool.query(`
+      INSERT INTO appraisal_files 
+      (appraisal_id, file_name, original_name, file_path, file_size, mime_type, uploaded_by)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
+      RETURNING *
+    `, [
+      appraisal_id,
+      req.file.filename,
+      req.file.originalname,
+      req.file.path,
+      req.file.size,
+      req.file.mimetype,
+      'current_user'
+    ]);
+
+    res.json({
+      success: true,
+      file: result.rows[0]
+    });
+  } catch (error) {
+    console.error('Error uploading file:', error);
+    res.status(500).json({ error: 'Failed to upload file' });
+  }
+});
+
+router.get('/appraisal/:appraisal_id', async (req, res) => {
+  try {
+    const { appraisal_id } = req.params;
+    
+    const result = await pool.query(`
+      SELECT * FROM appraisal_files
+      WHERE appraisal_id = $1
+      ORDER BY created_at DESC
+    `, [appraisal_id]);
+
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching files:', error);
+    res.status(500).json({ error: 'Failed to fetch files' });
+  }
+});
+
+router.get('/download/:file_id', async (req, res) => {
+  try {
+    const { file_id } = req.params;
+    
+    const result = await pool.query(`
+      SELECT * FROM appraisal_files WHERE id = $1
+    `, [file_id]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'File not found' });
+    }
+
+    const fileRecord = result.rows[0];
+    const filePath = fileRecord.file_path;
+
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ error: 'File not found on disk' });
+    }
+
+    res.download(filePath, fileRecord.original_name);
+  } catch (error) {
+    console.error('Error downloading file:', error);
+    res.status(500).json({ error: 'Failed to download file' });
+  }
+});
+
+router.delete('/:file_id', async (req, res) => {
+  try {
+    const { file_id } = req.params;
+    
+    const result = await pool.query(`
+      SELECT * FROM appraisal_files WHERE id = $1
+    `, [file_id]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'File not found' });
+    }
+
+    const fileRecord = result.rows[0];
+    
+    if (fs.existsSync(fileRecord.file_path)) {
+      fs.unlinkSync(fileRecord.file_path);
+    }
+
+    await pool.query(`DELETE FROM appraisal_files WHERE id = $1`, [file_id]);
+
+    res.json({ success: true, message: 'File deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting file:', error);
+    res.status(500).json({ error: 'Failed to delete file' });
+  }
+});
+
+export default router;

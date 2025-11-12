@@ -20,6 +20,11 @@ function AppraisalDetail() {
   const [emailForm, setEmailForm] = useState({ from_email: '', subject: '', body: '' });
   const [inspectionForm, setInspectionForm] = useState({ scheduled_date: '', inspector_name: '', notes: '' });
   const [availableSlots, setAvailableSlots] = useState([]);
+  const [notes, setNotes] = useState('');
+  const [isEditingNotes, setIsEditingNotes] = useState(false);
+  const [isSavingNotes, setIsSavingNotes] = useState(false);
+  const [uploadedFiles, setUploadedFiles] = useState([]);
+  const [isUploading, setIsUploading] = useState(false);
 
   useEffect(() => {
     fetchAppraisalDetails();
@@ -38,12 +43,13 @@ function AppraisalDetail() {
 
   const fetchAppraisalDetails = async () => {
     try {
-      const [appraisalRes, emailsRes, docsRes, estimatesRes, inspectionsRes] = await Promise.all([
+      const [appraisalRes, emailsRes, docsRes, estimatesRes, inspectionsRes, filesRes] = await Promise.all([
         fetch(`/api/appraisals/${id}`),
         fetch(`/api/emails/appraisal/${id}`),
         fetch(`/api/documents/appraisal/${id}`),
         fetch(`/api/estimates/appraisal/${id}`),
-        fetch(`/api/inspections/appraisal/${id}`)
+        fetch(`/api/inspections/appraisal/${id}`),
+        fetch(`/api/files/appraisal/${id}`)
       ]);
 
       const appraisalData = await appraisalRes.json();
@@ -51,12 +57,15 @@ function AppraisalDetail() {
       const docsData = await docsRes.json();
       const estimatesData = await estimatesRes.json();
       const inspectionsData = await inspectionsRes.json();
+      const filesData = await filesRes.json();
 
       setAppraisal(appraisalData);
       setEmails(emailsData);
       setDocuments(docsData);
       setEstimates(estimatesData);
       setInspections(inspectionsData);
+      setUploadedFiles(filesData);
+      setNotes(appraisalData.notes || '');
       setLoading(false);
     } catch (error) {
       console.error('Error fetching appraisal details:', error);
@@ -281,6 +290,83 @@ function AppraisalDetail() {
     fetchAvailableSlots();
   };
 
+  const saveNotes = async () => {
+    try {
+      setIsSavingNotes(true);
+      const response = await fetch(`/api/appraisals/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notes })
+      });
+
+      if (response.ok) {
+        const updatedAppraisal = await response.json();
+        setAppraisal(updatedAppraisal);
+        setIsEditingNotes(false);
+        alert('Notes saved successfully!');
+      } else {
+        alert('Failed to save notes');
+      }
+    } catch (error) {
+      console.error('Error saving notes:', error);
+      alert('An error occurred while saving notes');
+    } finally {
+      setIsSavingNotes(false);
+    }
+  };
+
+  const handleFileUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    try {
+      setIsUploading(true);
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const response = await fetch(`/api/files/upload/${id}`, {
+        method: 'POST',
+        body: formData
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        setUploadedFiles([result.file, ...uploadedFiles]);
+        alert('File uploaded successfully!');
+        e.target.value = '';
+      } else {
+        alert('Failed to upload file');
+      }
+    } catch (error) {
+      console.error('Error uploading file:', error);
+      alert('An error occurred while uploading file');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleFileDelete = async (fileId) => {
+    if (!confirm('Are you sure you want to delete this file?')) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/files/${fileId}`, {
+        method: 'DELETE'
+      });
+
+      if (response.ok) {
+        setUploadedFiles(uploadedFiles.filter(f => f.id !== fileId));
+        alert('File deleted successfully!');
+      } else {
+        alert('Failed to delete file');
+      }
+    } catch (error) {
+      console.error('Error deleting file:', error);
+      alert('An error occurred while deleting file');
+    }
+  };
+
   if (loading || !appraisal) {
     return (
       <div className="container">
@@ -363,12 +449,65 @@ function AppraisalDetail() {
             <p><strong>City:</strong> {appraisal.property_city}</p>
             <p><strong>State:</strong> {appraisal.property_state}</p>
             <p><strong>ZIP:</strong> {appraisal.property_zip}</p>
-            {appraisal.notes && (
-              <>
-                <h3 style={{ fontSize: '18px', fontWeight: 600, marginTop: '24px', marginBottom: '16px' }}>Notes</h3>
-                <p style={{ whiteSpace: 'pre-wrap' }}>{appraisal.notes}</p>
-              </>
-            )}
+            
+            <div style={{ marginTop: '24px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                <h3 style={{ fontSize: '18px', fontWeight: 600, margin: 0 }}>Notes</h3>
+                {!isEditingNotes && (
+                  <button 
+                    className="btn btn-secondary" 
+                    onClick={() => setIsEditingNotes(true)}
+                    style={{ padding: '6px 16px', fontSize: '14px' }}
+                  >
+                    Edit Notes
+                  </button>
+                )}
+              </div>
+              
+              {isEditingNotes ? (
+                <div>
+                  <textarea
+                    className="form-textarea"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Add notes about this appraisal..."
+                    rows="8"
+                    style={{ width: '100%', marginBottom: '12px' }}
+                  />
+                  <div style={{ display: 'flex', gap: '12px' }}>
+                    <button 
+                      className="btn btn-primary" 
+                      onClick={saveNotes}
+                      disabled={isSavingNotes}
+                    >
+                      {isSavingNotes ? 'Saving...' : 'Save Notes'}
+                    </button>
+                    <button 
+                      className="btn btn-secondary" 
+                      onClick={() => {
+                        setNotes(appraisal.notes || '');
+                        setIsEditingNotes(false);
+                      }}
+                      disabled={isSavingNotes}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ 
+                  padding: '16px', 
+                  background: 'var(--background)', 
+                  borderRadius: '8px',
+                  minHeight: '100px',
+                  whiteSpace: 'pre-wrap',
+                  color: notes ? 'var(--text-color)' : 'var(--text-secondary)',
+                  fontStyle: notes ? 'normal' : 'italic'
+                }}>
+                  {notes || 'No notes added yet. Click "Edit Notes" to add notes.'}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -476,49 +615,112 @@ function AppraisalDetail() {
 
         {activeTab === 'documents' && (
           <div>
-            <h3 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '16px' }}>Documents</h3>
-            {documents.length === 0 ? (
-              <p style={{ color: 'var(--text-secondary)' }}>No documents yet</p>
-            ) : (
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Type</th>
-                    <th>File Name</th>
-                    <th>Signed</th>
-                    <th>Created</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {documents.map(doc => (
-                    <tr key={doc.id}>
-                      <td>{doc.document_type}</td>
-                      <td>{doc.file_name}</td>
-                      <td>
-                        {doc.is_signed ? (
-                          <span className="badge badge-completed">Signed</span>
-                        ) : (
-                          <span className="badge badge-pending">Unsigned</span>
-                        )}
-                      </td>
-                      <td>{new Date(doc.created_at).toLocaleDateString()}</td>
-                      <td>
-                        <a 
-                          href={`/api/documents/view/${id}/demand-letter`} 
-                          target="_blank" 
-                          rel="noopener noreferrer"
-                          className="btn btn-secondary"
-                          style={{ padding: '4px 12px', fontSize: '14px' }}
-                        >
-                          View PDF
-                        </a>
-                      </td>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
+              <h3 style={{ fontSize: '18px', fontWeight: 600, margin: 0 }}>Documents & Files</h3>
+              <div>
+                <input
+                  type="file"
+                  id="file-upload"
+                  style={{ display: 'none' }}
+                  onChange={handleFileUpload}
+                  disabled={isUploading}
+                />
+                <label htmlFor="file-upload" className="btn btn-primary" style={{ cursor: isUploading ? 'not-allowed' : 'pointer', opacity: isUploading ? 0.6 : 1 }}>
+                  {isUploading ? 'Uploading...' : '📎 Upload File'}
+                </label>
+              </div>
+            </div>
+
+            <div style={{ marginBottom: '32px' }}>
+              <h4 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '12px' }}>Generated Documents</h4>
+              {documents.length === 0 ? (
+                <p style={{ color: 'var(--text-secondary)' }}>No documents yet</p>
+              ) : (
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Type</th>
+                      <th>File Name</th>
+                      <th>Signed</th>
+                      <th>Created</th>
+                      <th>Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+                  </thead>
+                  <tbody>
+                    {documents.map(doc => (
+                      <tr key={doc.id}>
+                        <td>{doc.document_type}</td>
+                        <td>{doc.file_name}</td>
+                        <td>
+                          {doc.is_signed ? (
+                            <span className="badge badge-completed">Signed</span>
+                          ) : (
+                            <span className="badge badge-pending">Unsigned</span>
+                          )}
+                        </td>
+                        <td>{new Date(doc.created_at).toLocaleDateString()}</td>
+                        <td>
+                          <a 
+                            href={`/api/documents/view/${id}/demand-letter`} 
+                            target="_blank" 
+                            rel="noopener noreferrer"
+                            className="btn btn-secondary"
+                            style={{ padding: '4px 12px', fontSize: '14px' }}
+                          >
+                            View PDF
+                          </a>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            <div>
+              <h4 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '12px' }}>Uploaded Files</h4>
+              {uploadedFiles.length === 0 ? (
+                <p style={{ color: 'var(--text-secondary)' }}>No uploaded files yet. Click "Upload File" to add files.</p>
+              ) : (
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>File Name</th>
+                      <th>Size</th>
+                      <th>Uploaded</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {uploadedFiles.map(file => (
+                      <tr key={file.id}>
+                        <td>{file.original_name}</td>
+                        <td>{file.file_size ? `${(file.file_size / 1024).toFixed(1)} KB` : 'N/A'}</td>
+                        <td>{new Date(file.created_at).toLocaleDateString()}</td>
+                        <td>
+                          <div style={{ display: 'flex', gap: '8px' }}>
+                            <a
+                              href={`/api/files/download/${file.id}`}
+                              className="btn btn-secondary"
+                              style={{ padding: '4px 12px', fontSize: '14px' }}
+                            >
+                              Download
+                            </a>
+                            <button
+                              onClick={() => handleFileDelete(file.id)}
+                              className="btn btn-secondary"
+                              style={{ padding: '4px 12px', fontSize: '14px', background: '#dc2626', borderColor: '#dc2626' }}
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
           </div>
         )}
 

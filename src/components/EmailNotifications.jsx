@@ -161,18 +161,30 @@ function EmailNotifications() {
               </div>
 
               <div style={{ marginBottom: '16px' }}>
-                <label style={{ fontWeight: 600, display: 'block', marginBottom: '8px' }}>Message Preview</label>
+                <label style={{ fontWeight: 600, display: 'block', marginBottom: '8px' }}>Received</label>
+                <div style={{
+                  background: 'var(--background)',
+                  padding: '12px',
+                  borderRadius: '6px',
+                  fontSize: '14px'
+                }}>
+                  {selectedNotification.received_date ? new Date(selectedNotification.received_date).toLocaleString() : 'Unknown'}
+                </div>
+              </div>
+
+              <div style={{ marginBottom: '16px' }}>
+                <label style={{ fontWeight: 600, display: 'block', marginBottom: '8px' }}>Full Message</label>
                 <div style={{
                   background: 'var(--background)',
                   padding: '12px',
                   borderRadius: '6px',
                   fontSize: '13px',
-                  maxHeight: '200px',
+                  maxHeight: '400px',
                   overflowY: 'auto',
                   lineHeight: '1.6',
                   whiteSpace: 'pre-wrap'
                 }}>
-                  {selectedNotification.body ? selectedNotification.body.substring(0, 500) + (selectedNotification.body.length > 500 ? '...' : '') : 'No message body'}
+                  {selectedNotification.body || 'No message body'}
                 </div>
               </div>
 

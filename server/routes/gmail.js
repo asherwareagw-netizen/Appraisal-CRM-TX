@@ -36,10 +36,10 @@ router.post('/scan-inbox', async (req, res) => {
       let matchedInsuredName = null;
       
       const appraisalsResult = await pool.query(`
-        SELECT a.id, a.claim_number, c.first_name, c.last_name, c.email
+        SELECT a.id, c.claim_number, c.first_name, c.last_name, c.email
         FROM appraisals a
         LEFT JOIN clients c ON a.client_id = c.id
-        WHERE a.claim_number IS NOT NULL OR c.email IS NOT NULL
+        WHERE c.claim_number IS NOT NULL OR c.email IS NOT NULL
       `);
       
       for (const appraisal of appraisalsResult.rows) {

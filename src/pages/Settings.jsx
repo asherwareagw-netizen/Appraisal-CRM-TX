@@ -39,13 +39,48 @@ function Settings() {
 
   const checkIntegrationStatus = async () => {
     try {
-      const response = await fetch('/api/settings/integration-status');
+      const response = await fetch('/api/auth/google/status');
       const data = await response.json();
-      setIntegrationStatus(data);
+      setIntegrationStatus({
+        gmail: data.connected,
+        googleCalendar: data.connected
+      });
     } catch (error) {
       console.error('Error checking integration status:', error);
     }
   };
+
+  const handleConnectGoogle = async () => {
+    try {
+      const response = await fetch('/api/auth/google/url');
+      const data = await response.json();
+      
+      if (data.authUrl) {
+        const width = 500;
+        const height = 600;
+        const left = (window.screen.width / 2) - (width / 2);
+        const top = (window.screen.height / 2) - (height / 2);
+        
+        const popup = window.open(
+          data.authUrl,
+          'Google Login',
+          `width=${width},height=${height},left=${left},top=${top}`
+        );
+        
+        const checkClosed = setInterval(() => {
+          if (popup.closed) {
+            clearInterval(checkClosed);
+            checkIntegrationStatus();
+            setMessage('✓ Google account connected! Please refresh to see the update.');
+          }
+        }, 500);
+      }
+    } catch (error) {
+      console.error('Error connecting Google:', error);
+      setMessage('Failed to initiate Google connection');
+    }
+  };
+
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -103,7 +138,7 @@ function Settings() {
               border: `1px solid ${integrationStatus.gmail ? '#10b981' : '#ef4444'}`,
               borderRadius: '8px'
             }}>
-              <div>
+              <div style={{ flex: 1 }}>
                 <h3 style={{ fontSize: '16px', margin: '0 0 4px 0' }}>Gmail</h3>
                 <p style={{ fontSize: '14px', margin: 0, color: '#666' }}>
                   Send and receive emails through your Gmail account
@@ -130,7 +165,7 @@ function Settings() {
               border: `1px solid ${integrationStatus.googleCalendar ? '#10b981' : '#ef4444'}`,
               borderRadius: '8px'
             }}>
-              <div>
+              <div style={{ flex: 1 }}>
                 <h3 style={{ fontSize: '16px', margin: '0 0 4px 0' }}>Google Calendar</h3>
                 <p style={{ fontSize: '14px', margin: 0, color: '#666' }}>
                   Automatically sync inspections to your Google Calendar
@@ -151,17 +186,41 @@ function Settings() {
             {(!integrationStatus.gmail || !integrationStatus.googleCalendar) && (
               <div style={{
                 background: '#dbeafe',
-                border: '1px solid #3b82f6',
-                padding: '16px',
-                borderRadius: '8px'
+                border: '2px solid #3b82f6',
+                padding: '20px',
+                borderRadius: '8px',
+                textAlign: 'center'
               }}>
-                <p style={{ margin: '0 0 8px 0', fontSize: '14px', fontWeight: '500' }}>
-                  📌 How to Connect:
+                <p style={{ margin: '0 0 16px 0', fontSize: '16px', fontWeight: '600', color: '#1e40af' }}>
+                  🔐 Connect Your Google Account
                 </p>
-                <p style={{ margin: 0, fontSize: '13px', lineHeight: '1.6' }}>
-                  Look for the integration setup buttons that appeared above this page. 
-                  Click each one to connect your Google account and authorize access to Gmail and Calendar.
+                <p style={{ margin: '0 0 16px 0', fontSize: '14px', color: '#1e3a8a' }}>
+                  Click the button below to open a Google login popup and authorize access to Gmail and Google Calendar.
                 </p>
+                <button
+                  className="btn btn-primary"
+                  onClick={handleConnectGoogle}
+                  style={{ 
+                    padding: '12px 32px',
+                    fontSize: '16px',
+                    fontWeight: '600'
+                  }}
+                >
+                  🔗 Connect Google Account
+                </button>
+              </div>
+            )}
+            
+            {message && (
+              <div style={{
+                padding: '12px',
+                background: '#fef3c7',
+                border: '1px solid #f59e0b',
+                borderRadius: '6px',
+                fontSize: '14px',
+                color: '#92400e'
+              }}>
+                {message}
               </div>
             )}
 

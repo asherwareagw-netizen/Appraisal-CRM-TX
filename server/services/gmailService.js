@@ -1,8 +1,8 @@
-import { getUncachableGmailClient } from './gmailClient.js';
+import { getGmailClient } from './googleOAuthClient.js';
 
 export async function sendGmailEmail({ to, subject, body, attachments = [] }) {
   try {
-    const gmail = await getUncachableGmailClient();
+    const gmail = await getGmailClient();
     
     const messageParts = [
       `To: ${to}`,
@@ -51,7 +51,7 @@ export async function sendGmailEmail({ to, subject, body, attachments = [] }) {
 
 export async function scanGmailInbox({ maxResults = 50 }) {
   try {
-    const gmail = await getUncachableGmailClient();
+    const gmail = await getGmailClient();
     
     const response = await gmail.users.messages.list({
       userId: 'me',
