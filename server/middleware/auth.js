@@ -112,6 +112,7 @@ export async function loadAppraisalForUser(req, res, next) {
       
       req.appraisal = result.rows[0];
       req.canEdit = true;
+      req.canManageAccess = true;
       return next();
     }
     
@@ -128,6 +129,7 @@ export async function loadAppraisalForUser(req, res, next) {
     
     req.appraisal = result.rows[0];
     req.canEdit = result.rows[0].can_edit;
+    req.canManageAccess = false;
     next();
   } catch (error) {
     console.error('Error loading appraisal for user:', error);

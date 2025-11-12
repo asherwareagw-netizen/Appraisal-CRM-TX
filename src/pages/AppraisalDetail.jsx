@@ -25,6 +25,9 @@ function AppraisalDetail() {
   const [isSavingNotes, setIsSavingNotes] = useState(false);
   const [uploadedFiles, setUploadedFiles] = useState([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [accessList, setAccessList] = useState([]);
+  const [teamMembers, setTeamMembers] = useState([]);
+  const [shareMessage, setShareMessage] = useState('');
 
   useEffect(() => {
     fetchAppraisalDetails();
@@ -66,10 +69,115 @@ function AppraisalDetail() {
       setInspections(inspectionsData);
       setUploadedFiles(filesData);
       setNotes(appraisalData.notes || '');
+      
+      if (appraisalData.canManageAccess) {
+        fetchAccessList();
+        fetchTeamMembers();
+      }
+      
       setLoading(false);
     } catch (error) {
       console.error('Error fetching appraisal details:', error);
       setLoading(false);
+    }
+  };
+
+  const fetchAccessList = async () => {
+    try {
+      const response = await fetch(`/api/appraisals/${id}/access`, {
+        credentials: 'include'
+      });
+      const data = await response.json();
+      setAccessList(data);
+    } catch (error) {
+      console.error('Error fetching access list:', error);
+    }
+  };
+
+  const fetchTeamMembers = async () => {
+    try {
+      const response = await fetch('/api/team/members', {
+        credentials: 'include'
+      });
+      const data = await response.json();
+      const limitedUsers = data.filter(m => m.role === 'limited');
+      setTeamMembers(limitedUsers);
+    } catch (error) {
+      console.error('Error fetching team members:', error);
+    }
+  };
+
+  const handleGrantAccess = async (userId, canEdit) => {
+    setShareMessage('');
+    try {
+      const response = await fetch(`/api/appraisals/${id}/access`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ user_id: userId, can_edit: canEdit })
+      });
+
+      if (response.ok) {
+        setShareMessage('✓ Access granted successfully');
+        fetchAccessList();
+        setTimeout(() => setShareMessage(''), 3000);
+      } else {
+        const error = await response.json();
+        setShareMessage('Failed to grant access: ' + (error.error || 'Unknown error'));
+      }
+    } catch (error) {
+      console.error('Error granting access:', error);
+      setShareMessage('Failed to grant access');
+    }
+  };
+
+  const handleToggleEdit = async (userId, currentCanEdit) => {
+    setShareMessage('');
+    try {
+      const response = await fetch(`/api/appraisals/${id}/access/${userId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ can_edit: !currentCanEdit })
+      });
+
+      if (response.ok) {
+        setShareMessage('✓ Permission updated successfully');
+        fetchAccessList();
+        setTimeout(() => setShareMessage(''), 3000);
+      } else {
+        const error = await response.json();
+        setShareMessage('Failed to update permission: ' + (error.error || 'Unknown error'));
+      }
+    } catch (error) {
+      console.error('Error updating permission:', error);
+      setShareMessage('Failed to update permission');
+    }
+  };
+
+  const handleRevokeAccess = async (userId) => {
+    if (!confirm('Are you sure you want to revoke access for this user?')) {
+      return;
+    }
+
+    setShareMessage('');
+    try {
+      const response = await fetch(`/api/appraisals/${id}/access/${userId}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+
+      if (response.ok) {
+        setShareMessage('✓ Access revoked successfully');
+        fetchAccessList();
+        setTimeout(() => setShareMessage(''), 3000);
+      } else {
+        const error = await response.json();
+        setShareMessage('Failed to revoke access: ' + (error.error || 'Unknown error'));
+      }
+    } catch (error) {
+      console.error('Error revoking access:', error);
+      setShareMessage('Failed to revoke access');
     }
   };
 
@@ -421,7 +529,14 @@ function AppraisalDetail() {
       <div className="card">
         <div style={{ borderBottom: '1px solid var(--border-color)', marginBottom: '24px' }}>
           <div style={{ display: 'flex', gap: '24px' }}>
-            {['overview', 'workflow', 'emails', 'documents', 'inspections'].map(tab => (
+            {[
+              'overview', 
+              'workflow', 
+              'emails', 
+              'documents', 
+              'inspections',
+              ...(appraisal?.canManageAccess ? ['share'] : [])
+            ].map(tab => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
@@ -436,7 +551,7 @@ function AppraisalDetail() {
                   textTransform: 'capitalize'
                 }}
               >
-                {tab}
+                {tab === 'share' ? 'Share Access' : tab}
               </button>
             ))}
           </div>
@@ -749,6 +864,133 @@ function AppraisalDetail() {
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {activeTab === 'share' && appraisal?.canManageAccess && (
+          <div>
+            <h3 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '16px' }}>Share Access</h3>
+
+            {shareMessage && (
+              <div style={{
+                padding: '12px',
+                background: shareMessage.includes('✓') ? '#d1fae5' : '#fee2e2',
+                border: `1px solid ${shareMessage.includes('✓') ? '#10b981' : '#ef4444'}`,
+                borderRadius: '6px',
+                fontSize: '14px',
+                color: shareMessage.includes('✓') ? '#065f46' : '#991b1b',
+                marginBottom: '16px'
+              }}>
+                {shareMessage}
+              </div>
+            )}
+
+            <div style={{ display: 'grid', gap: '24px' }}>
+              <div className="card" style={{ background: 'var(--background)' }}>
+                <h4 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '16px' }}>Users with Access</h4>
+                {accessList.length === 0 ? (
+                  <p style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>
+                    No limited users have been granted access to this file yet.
+                  </p>
+                ) : (
+                  <div style={{ display: 'grid', gap: '12px' }}>
+                    {accessList.map(access => (
+                      <div
+                        key={access.user_id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '12px',
+                          border: '1px solid var(--border-color)',
+                          borderRadius: '6px',
+                          background: '#fff'
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: '14px', fontWeight: 500 }}>
+                            {access.first_name} {access.last_name}
+                          </div>
+                          <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                            {access.email}
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px', cursor: 'pointer' }}>
+                            <input
+                              type="checkbox"
+                              checked={access.can_edit}
+                              onChange={() => handleToggleEdit(access.user_id, access.can_edit)}
+                            />
+                            <span>Can edit</span>
+                          </label>
+                          <button
+                            className="btn btn-danger"
+                            onClick={() => handleRevokeAccess(access.user_id)}
+                            style={{ padding: '6px 12px', fontSize: '14px' }}
+                          >
+                            Revoke
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="card" style={{ background: 'var(--background)' }}>
+                <h4 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '16px' }}>Grant Access</h4>
+                {teamMembers.length === 0 ? (
+                  <div style={{
+                    padding: '16px',
+                    background: '#dbeafe',
+                    border: '1px solid #3b82f6',
+                    borderRadius: '6px',
+                    fontSize: '14px',
+                    color: '#1e3a8a'
+                  }}>
+                    <p style={{ margin: '0 0 8px 0', fontWeight: 500 }}>No limited users available</p>
+                    <p style={{ margin: 0 }}>
+                      You need to invite team members with limited access before you can share this file.
+                      Go to Settings → Team Management to send invitations.
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <div style={{ display: 'grid', gap: '16px' }}>
+                      <div>
+                        <label className="form-label">Select User</label>
+                        <select
+                          className="form-input"
+                          onChange={(e) => {
+                            const userId = parseInt(e.target.value);
+                            const canEdit = confirm('Should this user be able to edit this file?\n\nClick OK for edit access, or Cancel for read-only access.');
+                            if (userId) {
+                              handleGrantAccess(userId, canEdit);
+                              e.target.value = '';
+                            }
+                          }}
+                          defaultValue=""
+                        >
+                          <option value="" disabled>Choose a team member...</option>
+                          {teamMembers
+                            .filter(member => !accessList.find(a => a.user_id === member.id))
+                            .sort((a, b) => (a.first_name || '').localeCompare(b.first_name || ''))
+                            .map(member => (
+                              <option key={member.id} value={member.id}>
+                                {member.first_name} {member.last_name} ({member.email})
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                      <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: 0 }}>
+                        Note: Owners and admins have full access to all files by default and don't need to be added here.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         )}
       </div>

@@ -13,6 +13,7 @@ import EmailInbox from './pages/EmailInbox';
 import Settings from './pages/Settings';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
+import InviteAcceptance from './pages/InviteAcceptance';
 import EmailNotifications from './components/EmailNotifications';
 import './App.css';
 
@@ -38,7 +39,8 @@ function ProtectedRoute({ children }) {
 
 function Navigation() {
   const location = useLocation();
-  const { isAuthenticated, user, logout } = useAuth();
+  const { isAuthenticated, user, organization, logout } = useAuth();
+  const isOwnerOrAdmin = organization?.role === 'owner' || organization?.role === 'admin';
   
   const isActive = (path) => {
     return location.pathname === path || location.pathname.startsWith(path + '/');
@@ -46,8 +48,9 @@ function Navigation() {
   
   const isSignaturePage = location.pathname.startsWith('/sign/');
   const isAuthPage = location.pathname === '/login' || location.pathname === '/signup';
+  const isInvitePage = location.pathname.startsWith('/accept-invite/');
   
-  if (isSignaturePage || isAuthPage || !isAuthenticated) {
+  if (isSignaturePage || isAuthPage || isInvitePage || !isAuthenticated) {
     return null;
   }
   
@@ -69,21 +72,25 @@ function Navigation() {
               Appraisals
             </Link>
           </li>
-          <li>
-            <Link to="/clients" className={isActive('/clients') ? 'active' : ''}>
-              Clients
-            </Link>
-          </li>
+          {isOwnerOrAdmin && (
+            <li>
+              <Link to="/clients" className={isActive('/clients') ? 'active' : ''}>
+                Clients
+              </Link>
+            </li>
+          )}
           <li>
             <Link to="/inspections" className={isActive('/inspections') ? 'active' : ''}>
               Inspections
             </Link>
           </li>
-          <li>
-            <Link to="/carriers" className={isActive('/carriers') ? 'active' : ''}>
-              Carriers
-            </Link>
-          </li>
+          {isOwnerOrAdmin && (
+            <li>
+              <Link to="/carriers" className={isActive('/carriers') ? 'active' : ''}>
+                Carriers
+              </Link>
+            </li>
+          )}
           <li>
             <Link to="/calendar" className={isActive('/calendar') ? 'active' : ''}>
               Calendar
@@ -122,6 +129,7 @@ function App() {
               <Route path="/login" element={<Login />} />
               <Route path="/signup" element={<Signup />} />
               <Route path="/sign/:appraisalId" element={<SignaturePage />} />
+              <Route path="/accept-invite/:token" element={<InviteAcceptance />} />
               
               <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
               <Route path="/appraisals" element={<ProtectedRoute><Appraisals /></ProtectedRoute>} />

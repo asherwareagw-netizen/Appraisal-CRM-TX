@@ -47,7 +47,7 @@ router.get('/:id', requireAuth, requireOrganization, loadAppraisalForUser, async
       WHERE a.id = $1
     `, [req.appraisal.id]);
     
-    res.json({ ...result.rows[0], canEdit: req.canEdit });
+    res.json({ ...result.rows[0], canEdit: req.canEdit, canManageAccess: req.canManageAccess });
   } catch (error) {
     console.error('Error fetching appraisal:', error);
     res.status(500).json({ error: 'Failed to fetch appraisal' });
@@ -359,6 +359,168 @@ router.post('/:id/update-status', requireAuth, requireOrganization, async (req, 
   } catch (error) {
     console.error('Error updating status:', error);
     res.status(500).json({ error: 'Failed to update status' });
+  }
+});
+
+router.get('/:id/access', requireAuth, requireOrganization, requireRole(['owner', 'admin']), async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    const appraisal = await pool.query(`
+      SELECT id, organization_id FROM appraisals WHERE id = $1 AND organization_id = $2
+    `, [id, req.user.organization_id]);
+    
+    if (appraisal.rows.length === 0) {
+      return res.status(404).json({ error: 'Appraisal not found' });
+    }
+    
+    const result = await pool.query(`
+      SELECT 
+        u.id as user_id,
+        u.email,
+        u.first_name,
+        u.last_name,
+        ou.role,
+        aa.can_edit,
+        aa.granted_at,
+        granter.first_name || ' ' || granter.last_name as granted_by_name
+      FROM appraisal_access aa
+      JOIN users u ON aa.user_id = u.id
+      JOIN organization_users ou ON u.id = ou.user_id AND ou.organization_id = $1
+      LEFT JOIN users granter ON aa.granted_by = granter.id
+      WHERE aa.appraisal_id = $2
+      ORDER BY ou.role = 'owner' DESC, ou.role = 'admin' DESC, u.first_name ASC
+    `, [req.user.organization_id, id]);
+    
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching appraisal access:', error);
+    res.status(500).json({ error: 'Failed to fetch access list' });
+  }
+});
+
+router.post('/:id/access', requireAuth, requireOrganization, requireRole(['owner', 'admin']), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { user_id, can_edit = false } = req.body;
+    
+    if (!user_id) {
+      return res.status(400).json({ error: 'user_id is required' });
+    }
+    
+    const appraisal = await pool.query(`
+      SELECT id, organization_id FROM appraisals WHERE id = $1 AND organization_id = $2
+    `, [id, req.user.organization_id]);
+    
+    if (appraisal.rows.length === 0) {
+      return res.status(404).json({ error: 'Appraisal not found' });
+    }
+    
+    const user = await pool.query(`
+      SELECT ou.role FROM organization_users ou
+      WHERE ou.user_id = $1 AND ou.organization_id = $2
+    `, [user_id, req.user.organization_id]);
+    
+    if (user.rows.length === 0) {
+      return res.status(400).json({ error: 'User not in organization' });
+    }
+    
+    if (user.rows[0].role === 'owner' || user.rows[0].role === 'admin') {
+      return res.status(400).json({ error: 'Cannot grant access to owners or admins - they have full access by default' });
+    }
+    
+    const existingAccess = await pool.query(`
+      SELECT id FROM appraisal_access
+      WHERE user_id = $1 AND appraisal_id = $2
+    `, [user_id, id]);
+    
+    if (existingAccess.rows.length > 0) {
+      return res.status(400).json({ error: 'User already has access to this appraisal' });
+    }
+    
+    const result = await pool.query(`
+      INSERT INTO appraisal_access (user_id, appraisal_id, can_edit, granted_by)
+      VALUES ($1, $2, $3, $4)
+      RETURNING *
+    `, [user_id, id, can_edit, req.user.id]);
+    
+    res.json({ success: true, access: result.rows[0] });
+  } catch (error) {
+    console.error('Error granting access:', error);
+    res.status(500).json({ error: 'Failed to grant access' });
+  }
+});
+
+router.put('/:id/access/:userId', requireAuth, requireOrganization, requireRole(['owner', 'admin']), async (req, res) => {
+  try {
+    const { id, userId } = req.params;
+    const { can_edit } = req.body;
+    
+    if (can_edit === undefined) {
+      return res.status(400).json({ error: 'can_edit is required' });
+    }
+    
+    const appraisal = await pool.query(`
+      SELECT id, organization_id FROM appraisals WHERE id = $1 AND organization_id = $2
+    `, [id, req.user.organization_id]);
+    
+    if (appraisal.rows.length === 0) {
+      return res.status(404).json({ error: 'Appraisal not found' });
+    }
+    
+    const user = await pool.query(`
+      SELECT ou.role FROM organization_users ou
+      WHERE ou.user_id = $1 AND ou.organization_id = $2
+    `, [userId, req.user.organization_id]);
+    
+    if (user.rows.length > 0 && (user.rows[0].role === 'owner' || user.rows[0].role === 'admin')) {
+      return res.status(400).json({ error: 'Cannot modify access for owners or admins - they have full access by default' });
+    }
+    
+    const result = await pool.query(`
+      UPDATE appraisal_access
+      SET can_edit = $1, granted_by = $2, granted_at = CURRENT_TIMESTAMP
+      WHERE user_id = $3 AND appraisal_id = $4
+      RETURNING *
+    `, [can_edit, req.user.id, userId, id]);
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Access record not found' });
+    }
+    
+    res.json({ success: true, access: result.rows[0] });
+  } catch (error) {
+    console.error('Error updating access:', error);
+    res.status(500).json({ error: 'Failed to update access' });
+  }
+});
+
+router.delete('/:id/access/:userId', requireAuth, requireOrganization, requireRole(['owner', 'admin']), async (req, res) => {
+  try {
+    const { id, userId } = req.params;
+    
+    const appraisal = await pool.query(`
+      SELECT id, organization_id FROM appraisals WHERE id = $1 AND organization_id = $2
+    `, [id, req.user.organization_id]);
+    
+    if (appraisal.rows.length === 0) {
+      return res.status(404).json({ error: 'Appraisal not found' });
+    }
+    
+    const result = await pool.query(`
+      DELETE FROM appraisal_access
+      WHERE user_id = $1 AND appraisal_id = $2
+      RETURNING *
+    `, [userId, id]);
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Access record not found' });
+    }
+    
+    res.json({ success: true, message: 'Access revoked' });
+  } catch (error) {
+    console.error('Error revoking access:', error);
+    res.status(500).json({ error: 'Failed to revoke access' });
   }
 });
 

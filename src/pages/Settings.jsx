@@ -1,6 +1,10 @@
 import { useState, useEffect } from 'react';
+import { useAuth } from '../contexts/AuthContext';
 
 function Settings() {
+  const { organization } = useAuth();
+  const isOwnerOrAdmin = organization?.role === 'owner' || organization?.role === 'admin';
+  
   const [settings, setSettings] = useState({
     full_name: '',
     email: '',
@@ -15,14 +19,26 @@ function Settings() {
     gmail: false,
     googleCalendar: false
   });
+  const [teamMembers, setTeamMembers] = useState([]);
+  const [appraisals, setAppraisals] = useState([]);
+  const [inviteForm, setInviteForm] = useState({
+    email: '',
+    role: 'admin',
+    appraisal_ids: []
+  });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [teamMessage, setTeamMessage] = useState('');
 
   useEffect(() => {
     loadSettings();
     checkIntegrationStatus();
-  }, []);
+    if (isOwnerOrAdmin) {
+      loadTeamMembers();
+      loadAppraisals();
+    }
+  }, [isOwnerOrAdmin]);
 
   const loadSettings = async () => {
     try {
@@ -50,6 +66,113 @@ function Settings() {
     } catch (error) {
       console.error('Error checking integration status:', error);
     }
+  };
+
+  const loadTeamMembers = async () => {
+    try {
+      const response = await fetch('/api/team/members', {
+        credentials: 'include'
+      });
+      const data = await response.json();
+      setTeamMembers(data);
+    } catch (error) {
+      console.error('Error loading team members:', error);
+    }
+  };
+
+  const loadAppraisals = async () => {
+    try {
+      const response = await fetch('/api/appraisals', {
+        credentials: 'include'
+      });
+      const data = await response.json();
+      setAppraisals(data);
+    } catch (error) {
+      console.error('Error loading appraisals:', error);
+    }
+  };
+
+  const handleInviteSubmit = async (e) => {
+    e.preventDefault();
+    setTeamMessage('');
+
+    try {
+      const response = await fetch('/api/team/invite', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(inviteForm)
+      });
+
+      if (response.ok) {
+        setTeamMessage('✓ Invitation sent successfully!');
+        setInviteForm({ email: '', role: 'admin', appraisal_ids: [] });
+        setTimeout(() => setTeamMessage(''), 3000);
+      } else {
+        const error = await response.json();
+        setTeamMessage('Failed to send invitation: ' + (error.error || 'Unknown error'));
+      }
+    } catch (error) {
+      console.error('Error sending invitation:', error);
+      setTeamMessage('Failed to send invitation');
+    }
+  };
+
+  const handleRemoveMember = async (userId) => {
+    if (!confirm('Are you sure you want to remove this team member?')) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/team/members/${userId}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+
+      if (response.ok) {
+        setTeamMessage('✓ Team member removed successfully');
+        loadTeamMembers();
+        setTimeout(() => setTeamMessage(''), 3000);
+      } else {
+        const error = await response.json();
+        setTeamMessage('Failed to remove member: ' + (error.error || 'Unknown error'));
+      }
+    } catch (error) {
+      console.error('Error removing member:', error);
+      setTeamMessage('Failed to remove member');
+    }
+  };
+
+  const handleUpdateRole = async (userId, newRole) => {
+    try {
+      const response = await fetch(`/api/team/members/${userId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ role: newRole })
+      });
+
+      if (response.ok) {
+        setTeamMessage('✓ Role updated successfully');
+        loadTeamMembers();
+        setTimeout(() => setTeamMessage(''), 3000);
+      } else {
+        const error = await response.json();
+        setTeamMessage('Failed to update role: ' + (error.error || 'Unknown error'));
+      }
+    } catch (error) {
+      console.error('Error updating role:', error);
+      setTeamMessage('Failed to update role');
+    }
+  };
+
+  const toggleAppraisalAccess = (appraisalId) => {
+    setInviteForm(prev => {
+      const appraisal_ids = prev.appraisal_ids.includes(appraisalId)
+        ? prev.appraisal_ids.filter(id => id !== appraisalId)
+        : [...prev.appraisal_ids, appraisalId];
+      return { ...prev, appraisal_ids };
+    });
   };
 
   const handleConnectGoogle = async () => {
@@ -134,6 +257,162 @@ function Settings() {
       </div>
 
       <div style={{ display: 'grid', gap: '24px', marginTop: '24px' }}>
+        {isOwnerOrAdmin && (
+          <div className="card">
+            <h2 style={{ fontSize: '20px', marginBottom: '24px' }}>Team Management</h2>
+
+            {teamMessage && (
+              <div style={{
+                padding: '12px',
+                background: teamMessage.includes('✓') ? '#d1fae5' : '#fee2e2',
+                border: `1px solid ${teamMessage.includes('✓') ? '#10b981' : '#ef4444'}`,
+                borderRadius: '6px',
+                fontSize: '14px',
+                color: teamMessage.includes('✓') ? '#065f46' : '#991b1b',
+                marginBottom: '16px'
+              }}>
+                {teamMessage}
+              </div>
+            )}
+
+            <div style={{ marginBottom: '32px' }}>
+              <h3 style={{ fontSize: '16px', marginBottom: '16px' }}>Invite New Team Member</h3>
+              <form onSubmit={handleInviteSubmit} style={{ display: 'grid', gap: '16px' }}>
+                <div>
+                  <label className="form-label">Email Address</label>
+                  <input
+                    type="email"
+                    className="form-input"
+                    value={inviteForm.email}
+                    onChange={(e) => setInviteForm(prev => ({ ...prev, email: e.target.value }))}
+                    placeholder="colleague@example.com"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="form-label">Role</label>
+                  <select
+                    className="form-input"
+                    value={inviteForm.role}
+                    onChange={(e) => setInviteForm(prev => ({ ...prev, role: e.target.value }))}
+                  >
+                    <option value="admin">Full Access (Admin)</option>
+                    <option value="limited">Limited Access (Select Files)</option>
+                  </select>
+                </div>
+
+                {inviteForm.role === 'limited' && (
+                  <div>
+                    <label className="form-label">Grant Access to Files (optional - can be set later)</label>
+                    <div style={{
+                      maxHeight: '200px',
+                      overflowY: 'auto',
+                      border: '1px solid #ddd',
+                      borderRadius: '6px',
+                      padding: '12px',
+                      background: '#f9fafb'
+                    }}>
+                      {appraisals.length === 0 && (
+                        <p style={{ color: '#666', fontSize: '14px', margin: 0 }}>No appraisals available</p>
+                      )}
+                      {appraisals.map(appraisal => (
+                        <label
+                          key={appraisal.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            padding: '8px',
+                            cursor: 'pointer',
+                            borderRadius: '4px',
+                            marginBottom: '4px',
+                            background: inviteForm.appraisal_ids.includes(appraisal.id) ? '#dbeafe' : 'transparent'
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={inviteForm.appraisal_ids.includes(appraisal.id)}
+                            onChange={() => toggleAppraisalAccess(appraisal.id)}
+                            style={{ marginRight: '8px' }}
+                          />
+                          <span style={{ fontSize: '14px' }}>
+                            {appraisal.property_address || `Appraisal #${appraisal.id}`}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  style={{ width: 'fit-content' }}
+                >
+                  Send Invitation
+                </button>
+              </form>
+            </div>
+
+            <div>
+              <h3 style={{ fontSize: '16px', marginBottom: '16px' }}>Team Members</h3>
+              {teamMembers.length === 0 && (
+                <p style={{ color: '#666', fontSize: '14px' }}>No team members yet</p>
+              )}
+              <div style={{ display: 'grid', gap: '12px' }}>
+                {teamMembers.map(member => (
+                  <div
+                    key={member.user_id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '16px',
+                      border: '1px solid #ddd',
+                      borderRadius: '8px',
+                      background: '#f9fafb'
+                    }}
+                  >
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: '16px', fontWeight: '500', marginBottom: '4px' }}>
+                        {member.first_name} {member.last_name}
+                      </div>
+                      <div style={{ fontSize: '14px', color: '#666' }}>{member.email}</div>
+                      {member.appraisal_count > 0 && member.role === 'limited' && (
+                        <div style={{ fontSize: '12px', color: '#666', marginTop: '4px' }}>
+                          Access to {member.appraisal_count} file{member.appraisal_count !== 1 ? 's' : ''}
+                        </div>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                      <select
+                        className="form-input"
+                        value={member.role}
+                        onChange={(e) => handleUpdateRole(member.user_id, e.target.value)}
+                        disabled={member.role === 'owner'}
+                        style={{ width: 'auto', padding: '6px 12px' }}
+                      >
+                        <option value="owner">Owner</option>
+                        <option value="admin">Admin</option>
+                        <option value="limited">Limited</option>
+                      </select>
+                      {member.role !== 'owner' && (
+                        <button
+                          className="btn btn-danger"
+                          onClick={() => handleRemoveMember(member.user_id)}
+                          style={{ padding: '6px 12px', fontSize: '14px' }}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="card">
           <h2 style={{ fontSize: '20px', marginBottom: '16px' }}>Google Integrations</h2>
           
