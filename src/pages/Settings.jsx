@@ -39,11 +39,13 @@ function Settings() {
 
   const checkIntegrationStatus = async () => {
     try {
-      const response = await fetch('/api/auth/google/status');
+      const response = await fetch('/api/google/status', {
+        credentials: 'include'
+      });
       const data = await response.json();
       setIntegrationStatus({
-        gmail: data.connected,
-        googleCalendar: data.connected
+        gmail: data.connected && data.gmailEnabled,
+        googleCalendar: data.connected && data.calendarEnabled
       });
     } catch (error) {
       console.error('Error checking integration status:', error);
@@ -52,32 +54,39 @@ function Settings() {
 
   const handleConnectGoogle = async () => {
     try {
-      const response = await fetch('/api/auth/google/url');
+      const response = await fetch('/api/google/auth', {
+        credentials: 'include'
+      });
       const data = await response.json();
       
       if (data.authUrl) {
-        const width = 500;
-        const height = 600;
-        const left = (window.screen.width / 2) - (width / 2);
-        const top = (window.screen.height / 2) - (height / 2);
-        
-        const popup = window.open(
-          data.authUrl,
-          'Google Login',
-          `width=${width},height=${height},left=${left},top=${top}`
-        );
-        
-        const checkClosed = setInterval(() => {
-          if (popup.closed) {
-            clearInterval(checkClosed);
-            checkIntegrationStatus();
-            setMessage('✓ Google account connected! Please refresh to see the update.');
-          }
-        }, 500);
+        window.location.href = data.authUrl;
       }
     } catch (error) {
       console.error('Error connecting Google:', error);
       setMessage('Failed to initiate Google connection');
+    }
+  };
+  
+  const handleDisconnectGoogle = async () => {
+    if (!confirm('Are you sure you want to disconnect your Google account? This will disable Gmail and Calendar features.')) {
+      return;
+    }
+    
+    try {
+      await fetch('/api/google/disconnect', {
+        method: 'POST',
+        credentials: 'include'
+      });
+      
+      setIntegrationStatus({
+        gmail: false,
+        googleCalendar: false
+      });
+      setMessage('✓ Google account disconnected successfully');
+    } catch (error) {
+      console.error('Error disconnecting Google:', error);
+      setMessage('Failed to disconnect Google account');
     }
   };
 
@@ -224,6 +233,16 @@ function Settings() {
               </div>
             )}
 
+            {(integrationStatus.gmail || integrationStatus.googleCalendar) && (
+              <button
+                className="btn btn-danger"
+                onClick={handleDisconnectGoogle}
+                style={{ width: 'fit-content' }}
+              >
+                Disconnect Google Account
+              </button>
+            )}
+            
             <button
               className="btn btn-secondary"
               onClick={checkIntegrationStatus}

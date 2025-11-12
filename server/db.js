@@ -356,6 +356,37 @@ export async function initializeDatabase() {
     `);
     
     await client.query(`
+      CREATE TABLE IF NOT EXISTS user_google_connections (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE UNIQUE,
+        access_token TEXT,
+        refresh_token TEXT,
+        token_type VARCHAR(50),
+        expires_at TIMESTAMP,
+        scope TEXT,
+        connected_email VARCHAR(255),
+        gmail_enabled BOOLEAN DEFAULT FALSE,
+        calendar_enabled BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS google_oauth_states (
+        id SERIAL PRIMARY KEY,
+        state_token VARCHAR(255) NOT NULL UNIQUE,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        expires_at TIMESTAMP NOT NULL
+      )
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_oauth_states_token ON google_oauth_states(state_token)
+    `);
+    
+    await client.query(`
       CREATE TABLE IF NOT EXISTS sessions (
         id SERIAL PRIMARY KEY,
         user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,

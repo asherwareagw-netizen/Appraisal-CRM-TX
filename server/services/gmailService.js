@@ -1,8 +1,8 @@
-import { getGmailClient } from './googleOAuthClient.js';
+import { getGmailClient } from './googleOAuthService.js';
 
-export async function sendGmailEmail({ to, subject, body, attachments = [] }) {
+export async function sendGmailEmail({ userId, to, subject, body, attachments = [] }) {
   try {
-    const gmail = await getGmailClient();
+    const gmail = await getGmailClient(userId);
     
     const messageParts = [
       `To: ${to}`,
@@ -49,9 +49,9 @@ export async function sendGmailEmail({ to, subject, body, attachments = [] }) {
   }
 }
 
-export async function scanGmailInbox({ maxResults = 50 }) {
+export async function scanGmailInbox({ userId, maxResults = 50 }) {
   try {
-    const gmail = await getGmailClient();
+    const gmail = await getGmailClient(userId);
     
     const response = await gmail.users.messages.list({
       userId: 'me',

@@ -69,6 +69,7 @@ router.post('/', async (req, res) => {
       endTime.setMinutes(endTime.getMinutes() + 30);
       
       const calendarResult = await createCalendarEvent({
+        userId: req.user.id,
         summary: `Inspection: ${appraisal.property_address}`,
         description: `Property Inspection\n\nInsured: ${appraisal.first_name} ${appraisal.last_name}\nInspector: ${inspector_name}\nNotes: ${notes || 'N/A'}`,
         location: `${appraisal.property_address}, ${appraisal.property_city}, ${appraisal.property_state} ${appraisal.property_zip}`,

@@ -16,6 +16,7 @@ import calendarRoutes from './routes/calendar.js';
 import settingsRoutes from './routes/settings.js';
 import authRoutes from './routes/auth.js';
 import fileRoutes from './routes/files.js';
+import googleOAuthRoutes from './routes/googleOAuth.js';
 
 dotenv.config();
 
@@ -48,6 +49,7 @@ app.use('/api/calendar', calendarRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/files', fileRoutes);
+app.use('/api/google', googleOAuthRoutes);
 
 app.use((req, res, next) => {
   if (!req.path.startsWith('/api')) {

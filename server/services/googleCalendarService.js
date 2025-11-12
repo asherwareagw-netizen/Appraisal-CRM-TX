@@ -1,8 +1,8 @@
-import { getCalendarClient } from './googleOAuthClient.js';
+import { getCalendarClient } from './googleOAuthService.js';
 
-export async function createCalendarEvent({ summary, description, startTime, endTime, location }) {
+export async function createCalendarEvent({ userId, summary, description, startTime, endTime, location }) {
   try {
-    const calendar = await getCalendarClient();
+    const calendar = await getCalendarClient(userId);
     
     const event = {
       summary,
@@ -44,9 +44,9 @@ export async function createCalendarEvent({ summary, description, startTime, end
   }
 }
 
-export async function updateCalendarEvent({ eventId, summary, description, startTime, endTime, location }) {
+export async function updateCalendarEvent({ userId, eventId, summary, description, startTime, endTime, location }) {
   try {
-    const calendar = await getCalendarClient();
+    const calendar = await getCalendarClient(userId);
     
     const event = {
       summary,
@@ -81,9 +81,9 @@ export async function updateCalendarEvent({ eventId, summary, description, start
   }
 }
 
-export async function deleteCalendarEvent({ eventId }) {
+export async function deleteCalendarEvent({ userId, eventId }) {
   try {
-    const calendar = await getCalendarClient();
+    const calendar = await getCalendarClient(userId);
     
     await calendar.events.delete({
       calendarId: 'primary',

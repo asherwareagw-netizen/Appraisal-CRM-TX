@@ -10,7 +10,7 @@ router.use(requireOrganization);
 
 router.post('/scan-inbox', async (req, res) => {
   try {
-    const scanResult = await scanGmailInbox({ maxResults: 50 });
+    const scanResult = await scanGmailInbox({ userId: req.user.id, maxResults: 50 });
     
     if (!scanResult.success) {
       return res.status(500).json({ error: scanResult.error });

@@ -109,6 +109,7 @@ router.post('/send', async (req, res) => {
     
     try {
       emailResult = await sendGmailEmail({
+        userId: req.user.id,
         to: to_email,
         subject,
         body: emailBody,
