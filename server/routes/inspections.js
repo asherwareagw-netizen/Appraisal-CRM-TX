@@ -1,7 +1,7 @@
 import express from 'express';
 import { pool } from '../db.js';
 import { createCalendarEvent } from '../services/googleCalendarService.js';
-import { requireAuth, requireOrganization } from '../middleware/auth.js';
+import { requireAuth, requireOrganization, loadAppraisalForUser } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -11,9 +11,23 @@ router.use(requireOrganization);
 router.get('/appraisal/:appraisalId', async (req, res) => {
   try {
     const { appraisalId } = req.params;
+    
+    // Check appraisal access
+    const accessCheck = req.user.role === 'owner' || req.user.role === 'admin'
+      ? await pool.query('SELECT id FROM appraisals WHERE id = $1 AND organization_id = $2', [appraisalId, req.user.organization_id])
+      : await pool.query(`
+          SELECT a.id FROM appraisals a
+          INNER JOIN appraisal_access aa ON a.id = aa.appraisal_id
+          WHERE a.id = $1 AND aa.user_id = $2 AND a.organization_id = $3
+        `, [appraisalId, req.user.id, req.user.organization_id]);
+    
+    if (accessCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Access denied to this appraisal' });
+    }
+    
     const result = await pool.query(
-      'SELECT i.* FROM inspections i JOIN appraisals a ON i.appraisal_id = a.id WHERE i.appraisal_id = $1 AND a.organization_id = $2 ORDER BY i.created_at DESC',
-      [appraisalId, req.user.organization_id]
+      'SELECT i.* FROM inspections i WHERE i.appraisal_id = $1 ORDER BY i.created_at DESC',
+      [appraisalId]
     );
     res.json(result.rows);
   } catch (error) {
@@ -25,21 +39,39 @@ router.get('/appraisal/:appraisalId', async (req, res) => {
 router.get('/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const result = await pool.query('SELECT i.* FROM inspections i JOIN appraisals a ON i.appraisal_id = a.id WHERE i.id = $1 AND a.organization_id = $2', [id, req.user.organization_id]);
+    const result = await pool.query('SELECT i.*, a.id as appraisal_id FROM inspections i JOIN appraisals a ON i.appraisal_id = a.id WHERE i.id = $1 AND a.organization_id = $2', [id, req.user.organization_id]);
     
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Inspection not found' });
     }
     
-    res.json(result.rows[0]);
+    const inspection = result.rows[0];
+    
+    // Check if user has access to this appraisal
+    if (req.user.role !== 'owner' && req.user.role !== 'admin') {
+      const accessCheck = await pool.query(`
+        SELECT 1 FROM appraisal_access
+        WHERE user_id = $1 AND appraisal_id = $2
+      `, [req.user.id, inspection.appraisal_id]);
+      
+      if (accessCheck.rows.length === 0) {
+        return res.status(403).json({ error: 'Access denied to this inspection' });
+      }
+    }
+    
+    res.json(inspection);
   } catch (error) {
     console.error('Error fetching inspection:', error);
     res.status(500).json({ error: 'Failed to fetch inspection' });
   }
 });
 
-router.post('/', async (req, res) => {
+router.post('/', loadAppraisalForUser, async (req, res) => {
   try {
+    if (!req.canEdit) {
+      return res.status(403).json({ error: 'You do not have edit permission for this appraisal' });
+    }
+    
     const {
       appraisal_id,
       scheduled_date,
@@ -51,12 +83,8 @@ router.post('/', async (req, res) => {
       SELECT a.*, c.first_name, c.last_name, a.property_address, a.property_city, a.property_state, a.property_zip
       FROM appraisals a
       LEFT JOIN clients c ON a.client_id = c.id
-      WHERE a.id = $1 AND a.organization_id = $2
-    `, [appraisal_id, req.user.organization_id]);
-    
-    if (appraisalResult.rows.length === 0) {
-      return res.status(404).json({ error: 'Appraisal not found' });
-    }
+      WHERE a.id = $1
+    `, [appraisal_id]);
     
     const appraisal = appraisalResult.rows[0];
     
@@ -109,12 +137,26 @@ router.put('/:id', async (req, res) => {
     const { inspection_data, status, completed_date } = req.body;
     
     const currentInspection = await pool.query(
-      'SELECT i.* FROM inspections i JOIN appraisals a ON i.appraisal_id = a.id WHERE i.id = $1 AND a.organization_id = $2',
+      'SELECT i.*, a.id as appraisal_id FROM inspections i JOIN appraisals a ON i.appraisal_id = a.id WHERE i.id = $1 AND a.organization_id = $2',
       [id, req.user.organization_id]
     );
     
     if (currentInspection.rows.length === 0) {
       return res.status(404).json({ error: 'Inspection not found' });
+    }
+    
+    const inspection = currentInspection.rows[0];
+    
+    // Check if user has edit permission for this appraisal
+    if (req.user.role !== 'owner' && req.user.role !== 'admin') {
+      const accessCheck = await pool.query(`
+        SELECT can_edit FROM appraisal_access
+        WHERE user_id = $1 AND appraisal_id = $2
+      `, [req.user.id, inspection.appraisal_id]);
+      
+      if (accessCheck.rows.length === 0 || !accessCheck.rows[0].can_edit) {
+        return res.status(403).json({ error: 'You do not have edit permission for this inspection' });
+      }
     }
     
     const result = await pool.query(`

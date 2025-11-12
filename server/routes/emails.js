@@ -4,12 +4,30 @@ import { pool } from '../db.js';
 import { sendEmail } from '../services/emailService.js';
 import { sendGmailEmail } from '../services/gmailService.js';
 import { generateDemandLetterPDF } from './documents.js';
+import { requireAuth, requireOrganization, loadAppraisalForUser } from '../middleware/auth.js';
 
 const router = express.Router();
+
+router.use(requireAuth);
+router.use(requireOrganization);
 
 router.get('/appraisal/:appraisalId', async (req, res) => {
   try {
     const { appraisalId } = req.params;
+    
+    // Check appraisal access
+    const accessCheck = req.user.role === 'owner' || req.user.role === 'admin'
+      ? await pool.query('SELECT id FROM appraisals WHERE id = $1 AND organization_id = $2', [appraisalId, req.user.organization_id])
+      : await pool.query(`
+          SELECT a.id FROM appraisals a
+          INNER JOIN appraisal_access aa ON a.id = aa.appraisal_id
+          WHERE a.id = $1 AND aa.user_id = $2 AND a.organization_id = $3
+        `, [appraisalId, req.user.id, req.user.organization_id]);
+    
+    if (accessCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Access denied to this appraisal' });
+    }
+    
     const result = await pool.query(
       'SELECT * FROM emails WHERE appraisal_id = $1 ORDER BY created_at DESC',
       [appraisalId]
@@ -21,10 +39,14 @@ router.get('/appraisal/:appraisalId', async (req, res) => {
   }
 });
 
-router.post('/send', async (req, res) => {
+router.post('/send', loadAppraisalForUser, async (req, res) => {
   const client = await pool.connect();
   
   try {
+    if (!req.canEdit) {
+      return res.status(403).json({ error: 'You do not have edit permission for this appraisal' });
+    }
+    
     const { appraisal_id, to_email, subject, email_type } = req.body;
     
     const fromEmail = process.env.SMTP_FROM_EMAIL || 'onboarding@resend.dev';
@@ -176,10 +198,14 @@ router.post('/send', async (req, res) => {
   }
 });
 
-router.post('/send-to-carrier', async (req, res) => {
+router.post('/send-to-carrier', loadAppraisalForUser, async (req, res) => {
   const client = await pool.connect();
   
   try {
+    if (!req.canEdit) {
+      return res.status(403).json({ error: 'You do not have edit permission for this appraisal' });
+    }
+    
     const { appraisal_id, carrier_email } = req.body;
     
     const appraisalResult = await client.query(`
