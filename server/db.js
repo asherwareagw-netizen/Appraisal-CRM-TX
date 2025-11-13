@@ -146,18 +146,6 @@ export async function initializeDatabase() {
     `);
     
     await client.query(`
-      CREATE TABLE IF NOT EXISTS notifications (
-        id SERIAL PRIMARY KEY,
-        appraisal_id INTEGER REFERENCES appraisals(id) ON DELETE CASCADE,
-        notification_type VARCHAR(50) NOT NULL,
-        title VARCHAR(255) NOT NULL,
-        message TEXT,
-        is_read BOOLEAN DEFAULT FALSE,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
-    
-    await client.query(`
       DO $$ BEGIN
         ALTER TABLE appraisals ADD COLUMN IF NOT EXISTS signature_token VARCHAR(255) UNIQUE;
       EXCEPTION
@@ -416,6 +404,63 @@ export async function initializeDatabase() {
     
     await client.query(`
       CREATE INDEX IF NOT EXISTS idx_appraisal_access_appraisal ON appraisal_access(appraisal_id)
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS notes (
+        id SERIAL PRIMARY KEY,
+        appraisal_id INTEGER REFERENCES appraisals(id) ON DELETE CASCADE,
+        organization_id INTEGER REFERENCES organizations(id) ON DELETE CASCADE,
+        author_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        body TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_notes_appraisal ON notes(appraisal_id, created_at DESC)
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_notes_organization ON notes(organization_id, created_at DESC)
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS note_mentions (
+        id SERIAL PRIMARY KEY,
+        note_id INTEGER REFERENCES notes(id) ON DELETE CASCADE,
+        mentioned_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        resolved BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_note_mentions_user ON note_mentions(mentioned_user_id, resolved, created_at)
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS notifications (
+        id SERIAL PRIMARY KEY,
+        organization_id INTEGER REFERENCES organizations(id) ON DELETE CASCADE,
+        recipient_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        appraisal_id INTEGER REFERENCES appraisals(id) ON DELETE CASCADE,
+        source_note_id INTEGER REFERENCES notes(id) ON DELETE CASCADE,
+        kind VARCHAR(50) DEFAULT 'mention',
+        message TEXT NOT NULL,
+        is_read BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        read_at TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_notifications_recipient ON notifications(recipient_user_id, is_read, created_at DESC)
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_notifications_organization ON notifications(organization_id, created_at DESC)
     `);
     
     await client.query(`

@@ -20,9 +20,12 @@ function AppraisalDetail() {
   const [emailForm, setEmailForm] = useState({ from_email: '', subject: '', body: '' });
   const [inspectionForm, setInspectionForm] = useState({ scheduled_date: '', inspector_name: '', notes: '' });
   const [availableSlots, setAvailableSlots] = useState([]);
-  const [notes, setNotes] = useState('');
-  const [isEditingNotes, setIsEditingNotes] = useState(false);
-  const [isSavingNotes, setIsSavingNotes] = useState(false);
+  const [notes, setNotes] = useState([]);
+  const [newNoteBody, setNewNoteBody] = useState('');
+  const [isPostingNote, setIsPostingNote] = useState(false);
+  const [showMentionDropdown, setShowMentionDropdown] = useState(false);
+  const [mentionSearch, setMentionSearch] = useState('');
+  const [cursorPosition, setCursorPosition] = useState(0);
   const [uploadedFiles, setUploadedFiles] = useState([]);
   const [isUploading, setIsUploading] = useState(false);
   const [accessList, setAccessList] = useState([]);
@@ -68,10 +71,13 @@ function AppraisalDetail() {
       setEstimates(estimatesData);
       setInspections(inspectionsData);
       setUploadedFiles(filesData);
-      setNotes(appraisalData.notes || '');
+      
+      fetchNotes();
       
       if (appraisalData.canManageAccess) {
         fetchAccessList();
+        fetchTeamMembers();
+      } else {
         fetchTeamMembers();
       }
       
@@ -398,29 +404,83 @@ function AppraisalDetail() {
     fetchAvailableSlots();
   };
 
-  const saveNotes = async () => {
+  const fetchNotes = async () => {
     try {
-      setIsSavingNotes(true);
-      const response = await fetch(`/api/appraisals/${id}`, {
-        method: 'PUT',
+      const response = await fetch(`/api/appraisals/${id}/notes`, {
+        credentials: 'include'
+      });
+      if (response.ok) {
+        const notesData = await response.json();
+        setNotes(notesData);
+      }
+    } catch (error) {
+      console.error('Error fetching notes:', error);
+    }
+  };
+
+  const postNote = async () => {
+    if (!newNoteBody.trim()) return;
+    
+    try {
+      setIsPostingNote(true);
+      const response = await fetch(`/api/appraisals/${id}/notes`, {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notes })
+        credentials: 'include',
+        body: JSON.stringify({ body: newNoteBody })
       });
 
       if (response.ok) {
-        const updatedAppraisal = await response.json();
-        setAppraisal(updatedAppraisal);
-        setIsEditingNotes(false);
-        alert('Notes saved successfully!');
+        setNewNoteBody('');
+        fetchNotes();
       } else {
-        alert('Failed to save notes');
+        alert('Failed to post note');
       }
     } catch (error) {
-      console.error('Error saving notes:', error);
-      alert('An error occurred while saving notes');
+      console.error('Error posting note:', error);
+      alert('An error occurred while posting note');
     } finally {
-      setIsSavingNotes(false);
+      setIsPostingNote(false);
     }
+  };
+
+  const handleNoteChange = (e) => {
+    const value = e.target.value;
+    const cursorPos = e.target.selectionStart;
+    
+    setNewNoteBody(value);
+    setCursorPosition(cursorPos);
+    
+    const textBeforeCursor = value.substring(0, cursorPos);
+    const mentionMatch = textBeforeCursor.match(/@(\w*)$/);
+    
+    if (mentionMatch) {
+      setMentionSearch(mentionMatch[1]);
+      setShowMentionDropdown(true);
+    } else {
+      setShowMentionDropdown(false);
+    }
+  };
+
+  const insertMention = (user) => {
+    const textBeforeCursor = newNoteBody.substring(0, cursorPosition);
+    const textAfterCursor = newNoteBody.substring(cursorPosition);
+    const beforeMatch = textBeforeCursor.replace(/@\w*$/, '');
+    const newText = `${beforeMatch}@user-${user.id} `;
+    
+    setNewNoteBody(newText + textAfterCursor);
+    setShowMentionDropdown(false);
+    setMentionSearch('');
+  };
+
+  const renderNoteBody = (body) => {
+    return body.replace(/@user-(\d+)/g, (match, userId) => {
+      const user = teamMembers.find(m => m.id === parseInt(userId));
+      if (user) {
+        return `@${user.first_name} ${user.last_name}`;
+      }
+      return match;
+    });
   };
 
   const handleFileUpload = async (e) => {
@@ -566,62 +626,104 @@ function AppraisalDetail() {
             <p><strong>ZIP:</strong> {appraisal.property_zip}</p>
             
             <div style={{ marginTop: '24px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                <h3 style={{ fontSize: '18px', fontWeight: 600, margin: 0 }}>Notes</h3>
-                {!isEditingNotes && (
-                  <button 
-                    className="btn btn-secondary" 
-                    onClick={() => setIsEditingNotes(true)}
-                    style={{ padding: '6px 16px', fontSize: '14px' }}
-                  >
-                    Edit Notes
-                  </button>
+              <h3 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '16px' }}>Notes</h3>
+              
+              <div style={{ marginBottom: '24px', position: 'relative' }}>
+                <textarea
+                  className="form-textarea"
+                  value={newNoteBody}
+                  onChange={handleNoteChange}
+                  placeholder="Add a note... Type @ to mention a team member"
+                  rows="3"
+                  style={{ width: '100%', marginBottom: '8px' }}
+                />
+                
+                {showMentionDropdown && teamMembers.length > 0 && (
+                  <div style={{
+                    position: 'absolute',
+                    bottom: '60px',
+                    left: '0',
+                    background: 'white',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: '4px',
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
+                    maxHeight: '200px',
+                    overflowY: 'auto',
+                    zIndex: 1000,
+                    width: '300px'
+                  }}>
+                    {teamMembers
+                      .filter(m => {
+                        const name = `${m.first_name} ${m.last_name}`.toLowerCase();
+                        return name.includes(mentionSearch.toLowerCase());
+                      })
+                      .map(member => (
+                        <div
+                          key={member.id}
+                          onClick={() => insertMention(member)}
+                          style={{
+                            padding: '8px 12px',
+                            cursor: 'pointer',
+                            borderBottom: '1px solid var(--border-color)',
+                            ':hover': { background: 'var(--background)' }
+                          }}
+                          onMouseEnter={(e) => e.target.style.background = 'var(--background)'}
+                          onMouseLeave={(e) => e.target.style.background = 'white'}
+                        >
+                          <div style={{ fontWeight: 500, fontSize: '14px' }}>
+                            {member.first_name} {member.last_name}
+                          </div>
+                          <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                            {member.email}
+                          </div>
+                        </div>
+                      ))}
+                  </div>
                 )}
+                
+                <button 
+                  className="btn btn-primary" 
+                  onClick={postNote}
+                  disabled={isPostingNote || !newNoteBody.trim()}
+                  style={{ fontSize: '14px' }}
+                >
+                  {isPostingNote ? 'Posting...' : 'Post Note'}
+                </button>
               </div>
               
-              {isEditingNotes ? (
-                <div>
-                  <textarea
-                    className="form-textarea"
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Add notes about this appraisal..."
-                    rows="8"
-                    style={{ width: '100%', marginBottom: '12px' }}
-                  />
-                  <div style={{ display: 'flex', gap: '12px' }}>
-                    <button 
-                      className="btn btn-primary" 
-                      onClick={saveNotes}
-                      disabled={isSavingNotes}
-                    >
-                      {isSavingNotes ? 'Saving...' : 'Save Notes'}
-                    </button>
-                    <button 
-                      className="btn btn-secondary" 
-                      onClick={() => {
-                        setNotes(appraisal.notes || '');
-                        setIsEditingNotes(false);
+              <div style={{ display: 'grid', gap: '12px' }}>
+                {notes.length === 0 ? (
+                  <p style={{ color: 'var(--text-secondary)', fontStyle: 'italic', textAlign: 'center', padding: '24px' }}>
+                    No notes yet. Be the first to add one!
+                  </p>
+                ) : (
+                  notes.map(note => (
+                    <div
+                      key={note.id}
+                      style={{
+                        padding: '16px',
+                        background: 'var(--background)',
+                        borderRadius: '8px',
+                        border: '1px solid var(--border-color)'
                       }}
-                      disabled={isSavingNotes}
                     >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div style={{ 
-                  padding: '16px', 
-                  background: 'var(--background)', 
-                  borderRadius: '8px',
-                  minHeight: '100px',
-                  whiteSpace: 'pre-wrap',
-                  color: notes ? 'var(--text-color)' : 'var(--text-secondary)',
-                  fontStyle: notes ? 'normal' : 'italic'
-                }}>
-                  {notes || 'No notes added yet. Click "Edit Notes" to add notes.'}
-                </div>
-              )}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+                        <div>
+                          <span style={{ fontWeight: 600, fontSize: '14px' }}>
+                            {note.author?.first_name} {note.author?.last_name}
+                          </span>
+                          <span style={{ color: 'var(--text-secondary)', fontSize: '12px', marginLeft: '8px' }}>
+                            {new Date(note.created_at).toLocaleString()}
+                          </span>
+                        </div>
+                      </div>
+                      <div style={{ whiteSpace: 'pre-wrap', fontSize: '14px', lineHeight: '1.5' }}>
+                        {renderNoteBody(note.body)}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
           </div>
         )}

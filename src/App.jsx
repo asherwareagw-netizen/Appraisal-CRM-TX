@@ -1,4 +1,5 @@
 import { BrowserRouter as Router, Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import Dashboard from './pages/Dashboard';
 import Appraisals from './pages/Appraisals';
@@ -41,10 +42,33 @@ function Navigation() {
   const location = useLocation();
   const { isAuthenticated, user, organization, logout } = useAuth();
   const isOwnerOrAdmin = organization?.role === 'owner' || organization?.role === 'admin';
+  const [unreadCount, setUnreadCount] = useState(0);
   
   const isActive = (path) => {
     return location.pathname === path || location.pathname.startsWith(path + '/');
   };
+  
+  const fetchUnreadCount = async () => {
+    try {
+      const response = await fetch('/api/notifications/unread-count', {
+        credentials: 'include'
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setUnreadCount(data.count);
+      }
+    } catch (error) {
+      console.error('Error fetching unread count:', error);
+    }
+  };
+  
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetchUnreadCount();
+      const interval = setInterval(fetchUnreadCount, 60000);
+      return () => clearInterval(interval);
+    }
+  }, [isAuthenticated]);
   
   const isSignaturePage = location.pathname.startsWith('/sign/');
   const isAuthPage = location.pathname === '/login' || location.pathname === '/signup';
@@ -63,8 +87,25 @@ function Navigation() {
         </div>
         <ul className="nav-menu">
           <li>
-            <Link to="/" className={isActive('/') && location.pathname === '/' ? 'active' : ''}>
+            <Link to="/" className={isActive('/') && location.pathname === '/' ? 'active' : ''} style={{ position: 'relative' }}>
               Dashboard
+              {unreadCount > 0 && (
+                <span style={{
+                  position: 'absolute',
+                  top: '-8px',
+                  right: '-12px',
+                  background: '#ef4444',
+                  color: 'white',
+                  borderRadius: '10px',
+                  padding: '2px 6px',
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  minWidth: '18px',
+                  textAlign: 'center'
+                }}>
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
             </Link>
           </li>
           <li>

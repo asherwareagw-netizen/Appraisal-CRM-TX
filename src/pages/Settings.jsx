@@ -30,6 +30,7 @@ function Settings() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [teamMessage, setTeamMessage] = useState('');
+  const [inviteUrl, setInviteUrl] = useState('');
 
   useEffect(() => {
     loadSettings();
@@ -95,6 +96,7 @@ function Settings() {
   const handleInviteSubmit = async (e) => {
     e.preventDefault();
     setTeamMessage('');
+    setInviteUrl('');
 
     try {
       const response = await fetch('/api/team/invite', {
@@ -105,9 +107,11 @@ function Settings() {
       });
 
       if (response.ok) {
-        setTeamMessage('✓ Invitation sent successfully!');
+        const data = await response.json();
+        const emailStatus = data.emailSent ? 'Email sent successfully!' : 'Email could not be sent. Please share the link below with the invitee:';
+        setTeamMessage(`✓ Invitation created! ${emailStatus}`);
+        setInviteUrl(data.inviteUrl);
         setInviteForm({ email: '', role: 'admin', appraisal_ids: [] });
-        setTimeout(() => setTeamMessage(''), 3000);
       } else {
         const error = await response.json();
         setTeamMessage('Failed to send invitation: ' + (error.error || 'Unknown error'));
@@ -272,6 +276,46 @@ function Settings() {
                 marginBottom: '16px'
               }}>
                 {teamMessage}
+                {inviteUrl && (
+                  <div style={{ marginTop: '12px' }}>
+                    <label style={{ display: 'block', marginBottom: '4px', fontWeight: 500 }}>Invitation Link:</label>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <input
+                        type="text"
+                        readOnly
+                        value={inviteUrl}
+                        style={{
+                          flex: 1,
+                          padding: '8px',
+                          border: '1px solid #10b981',
+                          borderRadius: '4px',
+                          fontSize: '12px',
+                          background: 'white'
+                        }}
+                        onClick={(e) => e.target.select()}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(inviteUrl);
+                          alert('Link copied to clipboard!');
+                        }}
+                        style={{
+                          padding: '8px 16px',
+                          background: '#10b981',
+                          color: 'white',
+                          border: 'none',
+                          borderRadius: '4px',
+                          cursor: 'pointer',
+                          fontSize: '12px',
+                          fontWeight: 500
+                        }}
+                      >
+                        Copy
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

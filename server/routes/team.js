@@ -2,6 +2,7 @@ import express from 'express';
 import crypto from 'crypto';
 import { pool } from '../db.js';
 import { requireAuth, requireOrganization } from '../middleware/auth.js';
+import { sendEmail } from '../services/emailService.js';
 
 const router = express.Router();
 
@@ -81,9 +82,48 @@ router.post('/invite', requireRole(['owner', 'admin']), async (req, res) => {
     
     const invitation = result.rows[0];
     
+    const orgResult = await pool.query(`
+      SELECT name FROM organizations WHERE id = $1
+    `, [req.user.organization_id]);
+    
+    const organizationName = orgResult.rows[0]?.name || 'Unknown Organization';
+    const inviteUrl = `${process.env.REPLIT_DEV_DOMAIN || 'http://localhost:5000'}/accept-invite/${inviteToken}`;
+    
+    const appraisalCount = appraisal_ids && appraisal_ids.length > 0 ? appraisal_ids.length : 0;
+    const roleDisplay = role === 'admin' ? 'Admin' : 'Limited User';
+    
+    const emailBody = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2 style="color: #333;">You've been invited to join ${organizationName}</h2>
+        <p>You've been invited to join <strong>${organizationName}</strong> on the Texas Appraisal CRM.</p>
+        <p><strong>Role:</strong> ${roleDisplay}</p>
+        ${appraisalCount > 0 ? `<p><strong>Access granted to:</strong> ${appraisalCount} appraisal file(s)</p>` : ''}
+        <p>Click the button below to accept your invitation and set up your account:</p>
+        <div style="text-align: center; margin: 30px 0;">
+          <a href="${inviteUrl}" style="background-color: #007bff; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">
+            Accept Invitation
+          </a>
+        </div>
+        <p style="color: #666; font-size: 14px;">Or copy and paste this link into your browser:</p>
+        <p style="color: #666; font-size: 12px; word-break: break-all;">${inviteUrl}</p>
+        <p style="color: #666; font-size: 14px; margin-top: 30px;">This invitation will expire in 7 days.</p>
+      </div>
+    `;
+    
+    const emailResult = await sendEmail({
+      to: email,
+      subject: `Invitation to join ${organizationName} on Appraisal CRM`,
+      body: emailBody
+    });
+    
+    if (!emailResult.success) {
+      console.error('Failed to send invitation email:', emailResult.error);
+    }
+    
     res.json({ 
       invitation,
-      inviteUrl: `${process.env.REPLIT_DEV_DOMAIN || 'http://localhost:5000'}/accept-invite/${inviteToken}`
+      inviteUrl,
+      emailSent: emailResult.success
     });
   } catch (error) {
     console.error('Error creating invitation:', error);

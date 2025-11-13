@@ -10,10 +10,13 @@ function Dashboard() {
   });
   const [recentAppraisals, setRecentAppraisals] = useState([]);
   const [notifications, setNotifications] = useState([]);
+  const [recentNotes, setRecentNotes] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     fetchDashboardData();
+    fetchNotifications();
+    fetchRecentNotes();
   }, []);
 
   const fetchDashboardData = async () => {
@@ -33,6 +36,58 @@ function Dashboard() {
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
       setLoading(false);
+    }
+  };
+
+  const fetchNotifications = async () => {
+    try {
+      const response = await fetch('/api/notifications?status=unread&limit=10', {
+        credentials: 'include'
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setNotifications(data);
+      }
+    } catch (error) {
+      console.error('Error fetching notifications:', error);
+    }
+  };
+
+  const fetchRecentNotes = async () => {
+    try {
+      const response = await fetch('/api/dashboard/recent-notes?limit=10', {
+        credentials: 'include'
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setRecentNotes(data);
+      }
+    } catch (error) {
+      console.error('Error fetching recent notes:', error);
+    }
+  };
+
+  const markNotificationRead = async (notificationId) => {
+    try {
+      await fetch(`/api/notifications/${notificationId}/read`, {
+        method: 'PATCH',
+        credentials: 'include'
+      });
+      fetchNotifications();
+    } catch (error) {
+      console.error('Error marking notification as read:', error);
+    }
+  };
+
+  const markAllRead = async () => {
+    try {
+      await fetch('/api/notifications/read-all', {
+        method: 'PATCH',
+        credentials: 'include'
+      });
+      fetchNotifications();
+    } catch (error) {
+      console.error('Error marking all as read:', error);
     }
   };
 
@@ -166,6 +221,108 @@ function Dashboard() {
               <li>Finalize appraisal</li>
             </ol>
           </div>
+        </div>
+      </div>
+
+      <div className="grid-2" style={{ marginTop: '24px' }}>
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+            <h2 style={{ fontSize: '18px', fontWeight: 600, margin: 0 }}>Notifications</h2>
+            {notifications.length > 0 && (
+              <button 
+                onClick={markAllRead}
+                className="btn btn-secondary"
+                style={{ padding: '6px 12px', fontSize: '13px' }}
+              >
+                Mark All Read
+              </button>
+            )}
+          </div>
+          {notifications.length === 0 ? (
+            <p style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)', fontStyle: 'italic' }}>
+              No new notifications
+            </p>
+          ) : (
+            <div style={{ display: 'grid', gap: '12px' }}>
+              {notifications.map(notification => (
+                <div
+                  key={notification.id}
+                  style={{
+                    padding: '12px',
+                    background: 'var(--background)',
+                    borderRadius: '6px',
+                    border: '1px solid var(--border-color)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start'
+                  }}
+                >
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: '14px', marginBottom: '4px' }}>
+                      {notification.message}
+                    </div>
+                    <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                      {new Date(notification.created_at).toLocaleString()}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <Link
+                      to={`/appraisals/${notification.appraisal_id}`}
+                      className="btn btn-primary"
+                      style={{ padding: '4px 12px', fontSize: '12px' }}
+                      onClick={() => markNotificationRead(notification.id)}
+                    >
+                      View
+                    </Link>
+                    <button
+                      onClick={() => markNotificationRead(notification.id)}
+                      className="btn btn-secondary"
+                      style={{ padding: '4px 12px', fontSize: '12px' }}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="card">
+          <h2 style={{ marginBottom: '20px', fontSize: '18px', fontWeight: 600 }}>Recent Notes</h2>
+          {recentNotes.length === 0 ? (
+            <p style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)', fontStyle: 'italic' }}>
+              No recent notes
+            </p>
+          ) : (
+            <div style={{ display: 'grid', gap: '12px' }}>
+              {recentNotes.map(note => (
+                <div
+                  key={note.id}
+                  style={{
+                    padding: '12px',
+                    background: 'var(--background)',
+                    borderRadius: '6px',
+                    border: '1px solid var(--border-color)'
+                  }}
+                >
+                  <div style={{ marginBottom: '8px', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                    <strong>{note.author?.first_name} {note.author?.last_name}</strong>
+                    {' on '}
+                    <Link to={`/appraisals/${note.appraisal_id}`} style={{ color: 'var(--primary-color)' }}>
+                      {note.property_address}
+                    </Link>
+                  </div>
+                  <div style={{ fontSize: '14px', lineHeight: '1.5', marginBottom: '8px' }}>
+                    {note.body}
+                  </div>
+                  <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+                    {new Date(note.created_at).toLocaleString()}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>
