@@ -3,6 +3,7 @@ import { pool } from '../db.js';
 import { createCalendarEvent } from '../services/googleCalendarService.js';
 import { requireAuth, requireOrganization, loadAppraisalForUser } from '../middleware/auth.js';
 import { generateInspectionDocument } from '../services/inspectionDocGenerator.js';
+import { generateEstimateFromInspection } from '../services/estimateGenerator.js';
 
 const router = express.Router();
 
@@ -290,15 +291,27 @@ router.post('/:id/finalize', async (req, res) => {
   try {
     const { id } = req.params;
     
+    // Begin transaction BEFORE locking to hold the lock during entire finalization
+    await client.query('BEGIN');
+    
+    // Lock the inspection row to prevent concurrent finalization
     const inspection = await client.query(`
       SELECT i.*, a.id as appraisal_id 
       FROM inspections i 
       JOIN appraisals a ON i.appraisal_id = a.id 
       WHERE i.id = $1 AND a.organization_id = $2
+      FOR UPDATE OF i
     `, [id, req.user.organization_id]);
     
     if (inspection.rows.length === 0) {
+      await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Inspection not found' });
+    }
+
+    // Prevent duplicate finalization
+    if (inspection.rows[0].status === 'completed' && inspection.rows[0].is_locked) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Inspection is already finalized and locked' });
     }
     
     if (req.user.role !== 'owner' && req.user.role !== 'admin') {
@@ -308,14 +321,21 @@ router.post('/:id/finalize', async (req, res) => {
       `, [req.user.id, inspection.rows[0].appraisal_id]);
       
       if (accessCheck.rows.length === 0 || !accessCheck.rows[0].can_edit) {
+        await client.query('ROLLBACK');
         return res.status(403).json({ error: 'You do not have edit permission for this inspection' });
       }
     }
     
-    await client.query('BEGIN');
-    
     try {
-      await generateInspectionDocument(id);
+      // Generate inspection document (pass client to participate in transaction)
+      await generateInspectionDocument(id, client);
+      
+      // Generate estimate from scope items if any exist (ON CONFLICT handles duplicates)
+      const estimate = await generateEstimateFromInspection(id, req.user.id, client);
+      
+      if (estimate) {
+        console.log(`Auto-generated estimate ${estimate.id} for inspection ${id}`);
+      }
       
       const result = await client.query(`
         UPDATE inspections
@@ -328,10 +348,16 @@ router.post('/:id/finalize', async (req, res) => {
       res.json(result.rows[0]);
     } catch (genError) {
       await client.query('ROLLBACK');
-      console.error('Error generating inspection document:', genError);
-      return res.status(500).json({ error: 'Failed to generate inspection report. Please try again or generate it manually from the summary page.' });
+      console.error('Error generating inspection document or estimate:', genError);
+      return res.status(500).json({ error: 'Failed to generate inspection report or estimate. Please try again or generate it manually from the summary page.' });
     }
   } catch (error) {
+    // Defensive rollback in case of any pre-inner error
+    try {
+      await client.query('ROLLBACK');
+    } catch (rollbackError) {
+      console.error('Error rolling back transaction:', rollbackError);
+    }
     console.error('Error finalizing inspection:', error);
     res.status(500).json({ error: 'Failed to finalize inspection' });
   } finally {

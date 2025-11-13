@@ -21,6 +21,7 @@ import teamRoutes from './routes/team.js';
 import notesRoutes from './routes/notes.js';
 import notificationsRoutes from './routes/notifications.js';
 import inspectionScopesRoutes from './routes/inspectionScopes.js';
+import priceListRoutes from './routes/priceList.js';
 
 dotenv.config();
 
@@ -58,6 +59,7 @@ app.use('/api/team', teamRoutes);
 app.use('/api', notesRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/inspection-scopes', inspectionScopesRoutes);
+app.use('/api', priceListRoutes);
 
 app.use((req, res, next) => {
   if (!req.path.startsWith('/api')) {

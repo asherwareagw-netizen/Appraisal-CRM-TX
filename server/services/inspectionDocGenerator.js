@@ -8,9 +8,11 @@ import { pool } from '../db.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export async function generateInspectionDocument(inspectionId) {
+export async function generateInspectionDocument(inspectionId, clientConnection = null) {
+  const client = clientConnection || pool;
+  
   try {
-    const result = await pool.query(`
+    const result = await client.query(`
       SELECT i.*, 
              a.property_address, 
              c.claim_number,
@@ -49,7 +51,7 @@ export async function generateInspectionDocument(inspectionId) {
     const stats = fs.statSync(filepath);
     
     // Store file reference in database
-    await pool.query(`
+    await client.query(`
       INSERT INTO appraisal_files (appraisal_id, file_name, original_name, file_path, file_size, mime_type, uploaded_by, organization_id)
       SELECT $1, $2, $3, $4, $5, $6, $7, a.organization_id
       FROM appraisals a

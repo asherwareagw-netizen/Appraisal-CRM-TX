@@ -616,6 +616,7 @@ function AppraisalDetail() {
               'emails', 
               'documents', 
               'inspections',
+              'estimates',
               ...(appraisal?.canManageAccess ? ['share'] : [])
             ].map(tab => (
               <button
@@ -1046,6 +1047,122 @@ function AppraisalDetail() {
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'estimates' && (
+          <div>
+            <h3 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '16px' }}>Estimates</h3>
+            {estimates.length === 0 ? (
+              <div style={{ 
+                padding: '40px', 
+                textAlign: 'center', 
+                background: 'var(--background)', 
+                borderRadius: '8px',
+                color: 'var(--text-secondary)'
+              }}>
+                <p style={{ marginBottom: '8px' }}>No estimates generated yet</p>
+                <p style={{ fontSize: '14px' }}>Estimates are automatically created when inspections with scope items are finalized</p>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                {estimates.map(estimate => {
+                  const lineItems = typeof estimate.line_items === 'string' 
+                    ? JSON.parse(estimate.line_items) 
+                    : estimate.line_items;
+                  
+                  return (
+                    <div key={estimate.id} className="card" style={{ background: 'var(--background)' }}>
+                      <div style={{ marginBottom: '16px', paddingBottom: '16px', borderBottom: '1px solid var(--border-color)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: '12px' }}>
+                          <div>
+                            <h4 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '8px' }}>
+                              Estimate #{estimate.id}
+                            </h4>
+                            <p style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
+                              Created: {new Date(estimate.created_at).toLocaleDateString()}
+                            </p>
+                            {estimate.inspection_id && (
+                              <p style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
+                                Generated from Inspection #{estimate.inspection_id}
+                              </p>
+                            )}
+                          </div>
+                          <div style={{ textAlign: 'right' }}>
+                            <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Total</div>
+                            <div style={{ fontSize: '24px', fontWeight: 600, color: 'var(--primary-color)' }}>
+                              ${parseFloat(estimate.total).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </div>
+                            <span className={`badge badge-${estimate.status === 'approved' ? 'completed' : 'in-progress'}`}>
+                              {estimate.status}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <h5 style={{ fontSize: '14px', fontWeight: 600, marginBottom: '12px' }}>Line Items</h5>
+                        <table style={{ width: '100%', fontSize: '14px' }}>
+                          <thead>
+                            <tr style={{ borderBottom: '2px solid var(--border-color)' }}>
+                              <th style={{ textAlign: 'left', padding: '8px', fontWeight: 600 }}>Description</th>
+                              <th style={{ textAlign: 'center', padding: '8px', fontWeight: 600 }}>Qty</th>
+                              <th style={{ textAlign: 'center', padding: '8px', fontWeight: 600 }}>Unit</th>
+                              <th style={{ textAlign: 'right', padding: '8px', fontWeight: 600 }}>Unit Price</th>
+                              <th style={{ textAlign: 'right', padding: '8px', fontWeight: 600 }}>Total</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {lineItems && lineItems.map((item, idx) => (
+                              <tr key={idx} style={{ borderBottom: '1px solid var(--border-color)' }}>
+                                <td style={{ padding: '12px 8px' }}>
+                                  <div style={{ fontWeight: 500 }}>{item.description}</div>
+                                  {item.notes && (
+                                    <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                                      {item.notes}
+                                    </div>
+                                  )}
+                                </td>
+                                <td style={{ textAlign: 'center', padding: '12px 8px' }}>{item.quantity}</td>
+                                <td style={{ textAlign: 'center', padding: '12px 8px' }}>{item.unit}</td>
+                                <td style={{ textAlign: 'right', padding: '12px 8px' }}>
+                                  ${parseFloat(item.unit_price).toFixed(2)}
+                                </td>
+                                <td style={{ textAlign: 'right', padding: '12px 8px', fontWeight: 500 }}>
+                                  ${parseFloat(item.total).toFixed(2)}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                          <tfoot>
+                            <tr style={{ borderTop: '2px solid var(--border-color)', fontWeight: 600 }}>
+                              <td colSpan="4" style={{ textAlign: 'right', padding: '12px 8px' }}>Subtotal:</td>
+                              <td style={{ textAlign: 'right', padding: '12px 8px' }}>
+                                ${parseFloat(estimate.subtotal).toFixed(2)}
+                              </td>
+                            </tr>
+                            {estimate.tax > 0 && (
+                              <tr>
+                                <td colSpan="4" style={{ textAlign: 'right', padding: '12px 8px' }}>Tax:</td>
+                                <td style={{ textAlign: 'right', padding: '12px 8px' }}>
+                                  ${parseFloat(estimate.tax).toFixed(2)}
+                                </td>
+                              </tr>
+                            )}
+                            <tr style={{ fontSize: '16px', fontWeight: 600 }}>
+                              <td colSpan="4" style={{ textAlign: 'right', padding: '12px 8px' }}>Total:</td>
+                              <td style={{ textAlign: 'right', padding: '12px 8px', color: 'var(--primary-color)' }}>
+                                ${parseFloat(estimate.total).toFixed(2)}
+                              </td>
+                            </tr>
+                          </tfoot>
+                        </table>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

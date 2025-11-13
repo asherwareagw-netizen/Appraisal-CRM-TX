@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import ScopeItemsStep from '../components/ScopeItemsStep';
 
 function InspectionWizard() {
   const { inspectionId } = useParams();
@@ -47,7 +48,9 @@ function InspectionWizard() {
     // Hazards/Access
     hazards: {},
     // Final Notes
-    finalNotes: {}
+    finalNotes: {},
+    // Scope Items
+    scopeItems: []
   });
 
   const steps = [
@@ -65,6 +68,7 @@ function InspectionWizard() {
     { name: 'Miscellaneous', key: 'miscellaneous' },
     { name: 'Hazards/Access', key: 'hazards' },
     { name: 'Final Notes', key: 'finalNotes' },
+    { name: 'Scope Items', key: 'scopeItems' },
     { name: 'Review', key: 'review' }
   ];
 
@@ -155,12 +159,35 @@ function InspectionWizard() {
   const handleFinalize = async () => {
     await saveProgress();
     try {
-      await fetch(`/api/inspections/${inspectionId}/finalize`, {
+      // Submit scope items if any were selected
+      if (formData.scopeItems && formData.scopeItems.length > 0) {
+        const scopeResponse = await fetch('/api/scope-items', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            inspection_id: inspectionId,
+            items: formData.scopeItems
+          })
+        });
+        
+        if (!scopeResponse.ok) {
+          throw new Error('Failed to save scope items');
+        }
+      }
+      
+      // Finalize the inspection
+      const finalizeResponse = await fetch(`/api/inspections/${inspectionId}/finalize`, {
         method: 'POST'
       });
+      
+      if (!finalizeResponse.ok) {
+        throw new Error('Failed to finalize inspection');
+      }
+      
       navigate(`/inspections/${inspectionId}/summary`);
     } catch (error) {
       console.error('Error finalizing inspection:', error);
+      alert(`Failed to finalize inspection: ${error.message}`);
     }
   };
 
@@ -326,7 +353,8 @@ function InspectionWizard() {
         {currentStep === 11 && <MiscellaneousStep data={formData.miscellaneous} updateData={(key, value) => updateFormData('miscellaneous', key, value)} />}
         {currentStep === 12 && <HazardsStep data={formData.hazards} updateData={(key, value) => updateFormData('hazards', key, value)} />}
         {currentStep === 13 && <FinalNotesStep data={formData.finalNotes} updateData={(key, value) => updateFormData('finalNotes', key, value)} />}
-        {currentStep === 14 && <ReviewStep formData={formData} setCurrentStep={setCurrentStep} steps={steps} />}
+        {currentStep === 14 && <ScopeItemsStep inspectionId={inspectionId} scopeItems={formData.scopeItems} onChange={(items) => setFormData(prev => ({ ...prev, scopeItems: items }))} />}
+        {currentStep === 15 && <ReviewStep formData={formData} setCurrentStep={setCurrentStep} steps={steps} />}
 
         {/* Navigation Buttons */}
         <div style={{ 
