@@ -11,9 +11,13 @@ const __dirname = path.dirname(__filename);
 export async function generateInspectionDocument(inspectionId) {
   try {
     const result = await pool.query(`
-      SELECT i.*, a.claim_number, a.client_name, a.property_address
+      SELECT i.*, 
+             a.property_address, 
+             c.claim_number,
+             CONCAT(c.first_name, ' ', c.last_name) as client_name
       FROM inspections i
       JOIN appraisals a ON i.appraisal_id = a.id
+      LEFT JOIN clients c ON a.client_id = c.id
       WHERE i.id = $1
     `, [inspectionId]);
     
@@ -41,15 +45,21 @@ export async function generateInspectionDocument(inspectionId) {
     const doc = createDocxFromContent(content);
     fs.writeFileSync(filepath, doc);
     
+    // Get file size
+    const stats = fs.statSync(filepath);
+    
     // Store file reference in database
     await pool.query(`
-      INSERT INTO appraisal_files (appraisal_id, filename, original_filename, file_path, file_type, uploaded_by)
-      VALUES ($1, $2, $3, $4, $5, $6)
+      INSERT INTO appraisal_files (appraisal_id, file_name, original_name, file_path, file_size, mime_type, uploaded_by, organization_id)
+      SELECT $1, $2, $3, $4, $5, $6, $7, a.organization_id
+      FROM appraisals a
+      WHERE a.id = $1
     `, [
       inspection.appraisal_id,
       filename,
       `Inspection Report ${inspectionId}.docx`,
       filepath,
+      stats.size,
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       inspection.inspector_name || 'System'
     ]);

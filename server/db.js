@@ -722,6 +722,46 @@ export async function initializeDatabase() {
       END $$;
     `);
     
+    await client.query(`
+      DO $$ BEGIN
+        ALTER TABLE inspections ADD COLUMN IF NOT EXISTS is_locked BOOLEAN DEFAULT FALSE;
+      EXCEPTION
+        WHEN duplicate_column THEN NULL;
+      END $$;
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS xactimate_price_list (
+        id SERIAL PRIMARY KEY,
+        cat VARCHAR(50),
+        sel VARCHAR(50),
+        description TEXT,
+        unit VARCHAR(20),
+        unit_cost DECIMAL(10, 2),
+        activity VARCHAR(100),
+        group_code VARCHAR(50),
+        group_description VARCHAR(100),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS scope_items (
+        id SERIAL PRIMARY KEY,
+        inspection_id INTEGER REFERENCES inspections(id) ON DELETE CASCADE,
+        price_list_id INTEGER REFERENCES xactimate_price_list(id),
+        cat VARCHAR(50),
+        sel VARCHAR(50),
+        description TEXT,
+        quantity DECIMAL(10, 2),
+        unit VARCHAR(20),
+        area_type VARCHAR(100),
+        area_label VARCHAR(255),
+        notes TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
     await client.query('COMMIT');
     console.log('Database initialized successfully');
   } catch (error) {

@@ -1,0 +1,37 @@
+I need you to do two things:
+
+1) TWEAK THE EXISTING INSPECTION SHEET
+
+- Take my current inspection checklist/form and adjust it so that:
+  - Every selectable item (roof, gutters, screens, fence, etc.) lines up with the price list items we are using.
+  - Each item in the inspection form should link to a specific price list item (for example using an internal key or ID that matches the price list).
+- The goal is that when an inspector fills out the sheet:
+  - They are choosing from options that directly match the price list.
+  - The quantities they enter (squares, linear feet, each, etc.) can be used directly with that price list.
+
+In other words: update the inspection form so that it is “price-list aware” and every scope item can be matched 1:1 to a price list entry.
+
+2) ADD AN AUTO-ESTIMATE FEATURE
+
+- Create a new feature in the CRM that automatically builds an estimate from the completed inspection.
+- When an inspector submits a finished inspection:
+  - The system should read all the scope items and notes from that inspection.
+  - For each scoped item, it should look up the matching price list entry.
+  - It should then create an estimate made up of line items that include:
+    - The linked price list item
+    - Description
+    - Quantity
+    - Unit of measurement
+    - Area/location (roof, front elevation, fence, etc.)
+- This estimate should be generated automatically as soon as the inspection is marked complete, without any manual work.
+- I want to be able to open the claim in the CRM and see:
+  - The inspection details
+  - The automatically generated estimate based on that inspection
+
+Key points:
+use uploaded price list file.
+- Only modify the inspection sheet so it aligns with the price list and can be tied directly to those pricing items.
+- Add the automatic estimate creation feature that triggers when an inspection is completed, using the scope and notes plus the price list to build the estimate.
+- include all insured information on outputted estimate
+
+Use whatever implementation details make the most sense with the code that already exists, but the behavior above must be achieved.

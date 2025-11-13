@@ -10,6 +10,9 @@ function InspectionWizard() {
   const [appraisal, setAppraisal] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [showUnlockModal, setShowUnlockModal] = useState(false);
+  const [unlockPassword, setUnlockPassword] = useState('');
+  const [unlockError, setUnlockError] = useState('');
   
   // All form data in one state object
   const [formData, setFormData] = useState({
@@ -75,6 +78,13 @@ function InspectionWizard() {
       const inspectionData = await inspectionRes.json();
       setInspection(inspectionData);
       
+      // Check if inspection is locked
+      if (inspectionData.is_locked) {
+        setShowUnlockModal(true);
+        setLoading(false);
+        return;
+      }
+      
       const appraisalRes = await fetch(`/api/appraisals/${inspectionData.appraisal_id}`);
       const appraisalData = await appraisalRes.json();
       setAppraisal(appraisalData);
@@ -108,15 +118,23 @@ function InspectionWizard() {
   const saveProgress = async () => {
     setSaving(true);
     try {
-      await fetch(`/api/inspections/${inspectionId}`, {
+      const response = await fetch(`/api/inspections/${inspectionId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ inspection_data: formData })
       });
+      
+      if (!response.ok) {
+        throw new Error('Failed to save inspection data');
+      }
+      
+      setSaving(false);
+      return true;
     } catch (error) {
       console.error('Error saving progress:', error);
+      setSaving(false);
+      return false;
     }
-    setSaving(false);
   };
 
   const handleNext = async () => {
@@ -146,6 +164,39 @@ function InspectionWizard() {
     }
   };
 
+  const handleSaveAndExit = async () => {
+    const saved = await saveProgress();
+    if (saved) {
+      navigate(`/appraisals/${appraisal?.id}`);
+    } else {
+      alert('Failed to save inspection data. Please try again.');
+    }
+  };
+
+  const handleUnlock = async () => {
+    try {
+      const response = await fetch(`/api/inspections/${inspectionId}/unlock`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: unlockPassword })
+      });
+
+      if (response.ok) {
+        setShowUnlockModal(false);
+        setUnlockPassword('');
+        setUnlockError('');
+        // Reload inspection data
+        fetchInspectionData();
+      } else {
+        const data = await response.json();
+        setUnlockError(data.error || 'Incorrect password');
+      }
+    } catch (error) {
+      console.error('Error unlocking inspection:', error);
+      setUnlockError('Failed to unlock inspection');
+    }
+  };
+
   const updateFormData = (section, key, value) => {
     setFormData(prev => ({
       ...prev,
@@ -171,6 +222,53 @@ function InspectionWizard() {
 
   if (loading) {
     return <div className="container"><div className="loading"><div className="spinner"></div></div></div>;
+  }
+
+  // Show unlock modal if inspection is locked
+  if (showUnlockModal) {
+    return (
+      <div className="container">
+        <div className="card" style={{ maxWidth: '500px', margin: '100px auto', textAlign: 'center' }}>
+          <h2>🔒 Inspection Locked</h2>
+          <p style={{ color: 'var(--text-secondary)', marginBottom: '24px' }}>
+            This inspection has been completed and locked. Enter the password to unlock and edit.
+          </p>
+          
+          <div className="form-group">
+            <label>Password</label>
+            <input
+              type="password"
+              className="form-control"
+              value={unlockPassword}
+              onChange={(e) => setUnlockPassword(e.target.value)}
+              onKeyPress={(e) => e.key === 'Enter' && handleUnlock()}
+              placeholder="Enter unlock password"
+              autoFocus
+            />
+            {unlockError && (
+              <p style={{ color: '#dc2626', fontSize: '14px', marginTop: '8px' }}>
+                {unlockError}
+              </p>
+            )}
+          </div>
+          
+          <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginTop: '24px' }}>
+            <button
+              className="btn btn-secondary"
+              onClick={() => navigate(`/appraisals/${inspection?.appraisal_id}`)}
+            >
+              Cancel
+            </button>
+            <button
+              className="btn btn-primary"
+              onClick={handleUnlock}
+            >
+              Unlock
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -246,15 +344,25 @@ function InspectionWizard() {
             Previous
           </button>
           
-          {currentStep === steps.length - 1 ? (
-            <button className="btn btn-primary" onClick={handleFinalize}>
-              Finalize Inspection
+          <div style={{ display: 'flex', gap: '12px' }}>
+            <button 
+              className="btn btn-secondary" 
+              onClick={handleSaveAndExit}
+              disabled={saving}
+            >
+              {saving ? 'Saving...' : 'Save & Finish Later'}
             </button>
-          ) : (
-            <button className="btn btn-primary" onClick={handleNext}>
-              Next
-            </button>
-          )}
+            
+            {currentStep === steps.length - 1 ? (
+              <button className="btn btn-primary" onClick={handleFinalize}>
+                Complete & Lock Inspection
+              </button>
+            ) : (
+              <button className="btn btn-primary" onClick={handleNext}>
+                Next
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

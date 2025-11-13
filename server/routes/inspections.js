@@ -148,6 +148,11 @@ router.put('/:id', async (req, res) => {
     
     const inspection = currentInspection.rows[0];
     
+    // Check if inspection is locked
+    if (inspection.is_locked) {
+      return res.status(403).json({ error: 'This inspection is locked. Please unlock it first using the password.' });
+    }
+    
     // Check if user has edit permission for this appraisal
     if (req.user.role !== 'owner' && req.user.role !== 'admin') {
       const accessCheck = await pool.query(`
@@ -245,9 +250,16 @@ router.post('/:id/generate-report', async (req, res) => {
   }
 });
 
-router.post('/:id/finalize', async (req, res) => {
+router.post('/:id/unlock', async (req, res) => {
   try {
     const { id } = req.params;
+    const { password } = req.body;
+    
+    const UNLOCK_PASSWORD = '1111';
+    
+    if (password !== UNLOCK_PASSWORD) {
+      return res.status(401).json({ error: 'Incorrect password' });
+    }
     
     const inspection = await pool.query(`
       SELECT i.*, a.id as appraisal_id 
@@ -260,8 +272,37 @@ router.post('/:id/finalize', async (req, res) => {
       return res.status(404).json({ error: 'Inspection not found' });
     }
     
+    await pool.query(`
+      UPDATE inspections
+      SET is_locked = FALSE, updated_at = NOW()
+      WHERE id = $1
+    `, [id]);
+    
+    res.json({ success: true, message: 'Inspection unlocked successfully' });
+  } catch (error) {
+    console.error('Error unlocking inspection:', error);
+    res.status(500).json({ error: 'Failed to unlock inspection' });
+  }
+});
+
+router.post('/:id/finalize', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const { id } = req.params;
+    
+    const inspection = await client.query(`
+      SELECT i.*, a.id as appraisal_id 
+      FROM inspections i 
+      JOIN appraisals a ON i.appraisal_id = a.id 
+      WHERE i.id = $1 AND a.organization_id = $2
+    `, [id, req.user.organization_id]);
+    
+    if (inspection.rows.length === 0) {
+      return res.status(404).json({ error: 'Inspection not found' });
+    }
+    
     if (req.user.role !== 'owner' && req.user.role !== 'admin') {
-      const accessCheck = await pool.query(`
+      const accessCheck = await client.query(`
         SELECT can_edit FROM appraisal_access
         WHERE user_id = $1 AND appraisal_id = $2
       `, [req.user.id, inspection.rows[0].appraisal_id]);
@@ -271,19 +312,30 @@ router.post('/:id/finalize', async (req, res) => {
       }
     }
     
-    const result = await pool.query(`
-      UPDATE inspections
-      SET status = 'completed', completed_date = NOW(), updated_at = NOW()
-      WHERE id = $1
-      RETURNING *
-    `, [id]);
+    await client.query('BEGIN');
     
-    await generateInspectionDocument(id);
-    
-    res.json(result.rows[0]);
+    try {
+      await generateInspectionDocument(id);
+      
+      const result = await client.query(`
+        UPDATE inspections
+        SET status = 'completed', completed_date = NOW(), is_locked = TRUE, updated_at = NOW()
+        WHERE id = $1
+        RETURNING *
+      `, [id]);
+      
+      await client.query('COMMIT');
+      res.json(result.rows[0]);
+    } catch (genError) {
+      await client.query('ROLLBACK');
+      console.error('Error generating inspection document:', genError);
+      return res.status(500).json({ error: 'Failed to generate inspection report. Please try again or generate it manually from the summary page.' });
+    }
   } catch (error) {
     console.error('Error finalizing inspection:', error);
     res.status(500).json({ error: 'Failed to finalize inspection' });
+  } finally {
+    client.release();
   }
 });
 

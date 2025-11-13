@@ -35,7 +35,7 @@ function InspectionSummary() {
       
       const filesRes = await fetch(`/api/files/appraisal/${inspectionData.appraisal_id}`);
       const filesData = await filesRes.json();
-      const inspectionFiles = filesData.filter(f => f.original_filename?.includes('Inspection Report'));
+      const inspectionFiles = filesData.filter(f => f.original_name?.includes('Inspection Report'));
       setFiles(inspectionFiles);
       
       setLoading(false);
@@ -48,13 +48,20 @@ function InspectionSummary() {
   const handleGenerateReport = async () => {
     setGenerating(true);
     try {
-      await fetch(`/api/inspections/${inspectionId}/generate-report`, {
+      const response = await fetch(`/api/inspections/${inspectionId}/generate-report`, {
         method: 'POST'
       });
+      
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Failed to generate report');
+      }
+      
       await fetchInspectionData();
+      alert('Inspection report generated successfully!');
     } catch (error) {
       console.error('Error generating report:', error);
-      alert('Failed to generate inspection report');
+      alert(error.message || 'Failed to generate inspection report');
     }
     setGenerating(false);
   };
@@ -87,11 +94,19 @@ function InspectionSummary() {
             <p><strong>Inspector:</strong> {inspection.inspector_name}</p>
             <p><strong>Date:</strong> {inspection.completed_date ? new Date(inspection.completed_date).toLocaleDateString() : 'In Progress'}</p>
             <p><strong>Status:</strong> <span className={`badge badge-${inspection.status === 'completed' ? 'completed' : 'in-progress'}`}>{inspection.status}</span></p>
+            {inspection.is_locked && (
+              <p><strong>🔒 Locked:</strong> <span style={{ color: 'var(--text-secondary)' }}>Password required to edit</span></p>
+            )}
           </div>
           <div style={{ display: 'flex', gap: '12px' }}>
             {inspection.status !== 'completed' && (
               <Link to={`/inspections/${inspectionId}/wizard`} className="btn btn-primary">
                 Continue Inspection
+              </Link>
+            )}
+            {inspection.is_locked && (
+              <Link to={`/inspections/${inspectionId}/wizard`} className="btn btn-primary">
+                Edit (Requires Password)
               </Link>
             )}
             <button 
@@ -109,7 +124,7 @@ function InspectionSummary() {
             <h3 style={{ fontSize: '14px', fontWeight: 600, marginBottom: '12px' }}>Generated Reports</h3>
             {files.map(file => (
               <div key={file.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                <span style={{ fontSize: '14px' }}>{file.original_filename}</span>
+                <span style={{ fontSize: '14px' }}>{file.original_name}</span>
                 <a 
                   href={`/api/files/download/${file.id}`} 
                   className="btn btn-primary"

@@ -1,0 +1,211 @@
+You are an expert full-stack engineer. Your task is to build a complete appraisal automation CRM and field inspection module.
+
+THE MOST IMPORTANT REQUIREMENTS:
+1. The CRM must automatically generate estimates using my Xactimate-style price list.
+2. The field inspection software must be designed to ONLY collect scope items that match that price list.
+3. When scope notes are submitted, the CRM must IMMEDIATELY convert those scope items into an estimate by referencing the price list mapping.
+4. All of this must happen automatically without manual intervention.
+
+Do NOT ask what tech stack to use. Choose a modern stack that works well on Replit and implement it.
+
+================================================================
+PRICE LIST MAPPING – THE MASTER DATA SOURCE
+================================================================
+
+The price list mapping is a CSV sheet that contains all Xactimate line items. 
+You must load this into a database table called `xactimate_map`.
+
+The CSV has these columns:
+
+component_key  (string; internal slug used by inspection UI)
+system         (string; roof, gutter, siding, fence, window, etc.)
+Cat            (string; Xactimate trade code, e.g. RFG, SFG, WDR)
+Sel            (string; Xactimate selector code, e.g. 300, DRIP, VMTL)
+Desc           (string; Xactimate description)
+Unit           (string; SQ, LF, EA, SF)
+
+Example rows:
+roof_laminated_comp_shingles,roof,RFG,300,"Laminated comp shingles",SQ
+roof_drip_edge,roof,RFG,DRIP,"Drip edge",LF
+roof_valley_metal,roof,RFG,VMTL,"Valley metal",LF
+gutter_5_in_aluminum,gutter,SFG,GUTA,"Gutter / downspout aluminum 5in",LF
+window_screen_10_16,windows,WDR,SCRN<,"Window screen 10-16 SF",EA
+fence_stain_both_sides,fence,PNT,FNCE2,"Stain wood fence - 2 sides",SF
+
+ALL scope items must reference a valid `component_key`.
+
+This mapping controls:
+- What the inspector can select
+- How quantities must be entered
+- How estimates are generated
+
+================================================================
+DATABASE STRUCTURE (CORE TABLES)
+================================================================
+
+Create these tables (names can vary but structure must match):
+
+claims
+- id (PK)
+- external_id (string)
+- address (string)
+- policyholder_name (string)
+- created_at
+- updated_at
+
+inspections
+- id (PK)
+- claim_id (FK → claims)
+- inspector_name (string)
+- inspection_date (datetime)
+- general_notes (text)
+- status (enum: draft / finalized)
+- created_at
+- updated_at
+
+scope_items
+- id (PK)
+- inspection_id (FK → inspections)
+- area_type (string: roof, front_elevation, rear_elevation, left, right, fence)
+- area_label (string)
+- component_key (string; must match xactimate_map.component_key)
+- quantity (numeric)
+- unit (string)
+- notes (text)
+
+xactimate_map
+- id (PK)
+- component_key (string)
+- system (string)
+- Cat (string)
+- Sel (string)
+- Desc (string)
+- Unit (string)
+
+estimates
+- id (PK)
+- claim_id (FK)
+- inspection_id (FK)
+- created_at
+- updated_at
+
+estimate_line_items
+- id (PK)
+- estimate_id (FK)
+- area_type
+- area_label
+- component_key
+- Cat
+- Sel
+- description
+- quantity
+- unit
+- notes
+
+================================================================
+INSPECTION SOFTWARE REQUIREMENTS
+================================================================
+
+You must build a field inspection UI that:
+- Runs in a browser (mobile friendly)
+- Uses step-by-step flow (roof → elevations → fence → misc)
+- All dropdowns and selectable items MUST come directly from `xactimate_map`
+  filtered by `system` (e.g., system="roof" or system="gutter").
+
+Inspectors CANNOT type manual scope lines.
+They MUST select items whose component_key exists in the mapping.
+
+The UI must collect:
+- Area location (roof, front elevation, etc.)
+- The selected component_key
+- Quantity (in the correct Xactimate units)
+- Notes (optional)
+
+When the inspector hits SUBMIT:
+- All scope_items must be saved to the database.
+- The inspection status becomes “finalized”.
+- Estimate generation must run immediately and automatically.
+
+================================================================
+AUTOMATIC ESTIMATE GENERATION (CRITICAL FEATURE)
+================================================================
+
+When an inspection is finalized:
+
+Call this function (you must build it):
+generateEstimateFromInspection(inspectionId)
+
+Process:
+1. Read all `scope_items` for that inspection.
+2. For each scope_item:
+   - Lookup the corresponding row in `xactimate_map` using component_key
+   - Build an estimate line item using:
+        Cat = xactimate_map.Cat
+        Sel = xactimate_map.Sel
+        description = xactimate_map.Desc
+        quantity = scope_item.quantity
+        unit = scope_item.unit (or xactimate_map.Unit)
+        notes = scope_item.notes
+        area_type, area_label
+
+3. Save all line items under a new estimate record.
+4. Link the estimate to the claim.
+
+This MUST happen automatically every time an inspection is finalized.
+
+================================================================
+API ENDPOINTS REQUIRED
+================================================================
+
+/api/claims (POST)
+/api/claims/:id (GET)
+/api/inspections (POST)
+/api/inspections/:id (GET)
+/api/inspections/:id (PUT) – when status becomes "finalized", auto-generate estimate
+/api/inspections/:id/scope-items (POST)
+/api/scope-items/:id (PUT)
+/api/estimates/:id (GET)
+
+================================================================
+FRONTEND REQUIREMENTS
+================================================================
+
+You must build two primary UIs:
+
+1) FIELD INSPECTION WIZARD
+- Claim link
+- Roof scope section
+- Elevations (front, right, rear, left) with conditional logic
+- Gutters/downspouts/siding/screens based ONLY on mapping
+- Fence section
+- Misc items
+- Final review
+- “Submit Inspection” → triggers automatic estimate creation
+
+2) CRM ESTIMATE PREVIEW PAGE
+- Group line items by area_type
+- Show Cat / Sel / description / qty / unit
+- Fully read-only (auto built)
+- Optionally allow toggling item visibility
+
+================================================================
+CORE SYSTEM BEHAVIOR (MUST FOLLOW THIS)
+================================================================
+
+• The price list mapping is the single source of truth.  
+• The inspector can only select items that exist in the mapping.  
+• The CRM must automatically convert scope to estimate with no manual labor.  
+• The system must regenerate estimates automatically when scope changes.  
+• The entire workflow must be stable, efficient, and scalable.
+
+================================================================
+DELIVERABLES
+================================================================
+
+You must deliver:
+
+1. Working backend with all tables, endpoints, and estimate generation function.
+2. Working frontend inspection wizard.
+3. Working frontend CRM estimate preview.
+4. Import script to load the mapping CSV into the database.
+5. README with instructions to run the app in Replit.

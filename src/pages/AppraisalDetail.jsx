@@ -871,102 +871,140 @@ function AppraisalDetail() {
 
             <div style={{ marginBottom: '32px' }}>
               <h4 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '12px' }}>Generated Documents</h4>
-              {documents.length === 0 ? (
-                <p style={{ color: 'var(--text-secondary)' }}>No documents yet</p>
-              ) : (
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>Type</th>
-                      <th>File Name</th>
-                      <th>Signed</th>
-                      <th>Created</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {documents.map(doc => (
-                      <tr key={doc.id}>
-                        <td>{doc.document_type}</td>
-                        <td>{doc.file_name}</td>
-                        <td>
-                          {doc.is_signed ? (
-                            <span className="badge badge-completed">Signed</span>
-                          ) : (
-                            <span className="badge badge-pending">Unsigned</span>
-                          )}
-                        </td>
-                        <td>{new Date(doc.created_at).toLocaleDateString()}</td>
-                        <td>
-                          <div style={{ display: 'flex', gap: '8px' }}>
-                            <a 
-                              href={`/api/documents/view/${id}/demand-letter`} 
-                              target="_blank" 
-                              rel="noopener noreferrer"
-                              className="btn btn-secondary"
-                              style={{ padding: '4px 12px', fontSize: '14px' }}
-                            >
-                              View PDF
-                            </a>
-                            <button
-                              onClick={() => handleDocumentDelete(doc.id)}
-                              className="btn btn-secondary"
-                              style={{ padding: '4px 12px', fontSize: '14px', background: '#dc2626', borderColor: '#dc2626' }}
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        </td>
+              {(() => {
+                const inspectionReports = uploadedFiles.filter(f => f.original_name?.includes('Inspection Report'));
+                const hasGeneratedDocs = documents.length > 0 || inspectionReports.length > 0;
+                
+                return !hasGeneratedDocs ? (
+                  <p style={{ color: 'var(--text-secondary)' }}>No documents yet</p>
+                ) : (
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Type</th>
+                        <th>File Name</th>
+                        <th>Signed</th>
+                        <th>Created</th>
+                        <th>Actions</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+                    </thead>
+                    <tbody>
+                      {documents.map(doc => (
+                        <tr key={`doc-${doc.id}`}>
+                          <td>Demand Letter</td>
+                          <td>{doc.file_name}</td>
+                          <td>
+                            {doc.is_signed ? (
+                              <span className="badge badge-completed">Signed</span>
+                            ) : (
+                              <span className="badge badge-pending">Unsigned</span>
+                            )}
+                          </td>
+                          <td>{new Date(doc.created_at).toLocaleDateString()}</td>
+                          <td>
+                            <div style={{ display: 'flex', gap: '8px' }}>
+                              <a 
+                                href={`/api/documents/view/${id}/demand-letter`} 
+                                target="_blank" 
+                                rel="noopener noreferrer"
+                                className="btn btn-secondary"
+                                style={{ padding: '4px 12px', fontSize: '14px' }}
+                              >
+                                View PDF
+                              </a>
+                              <button
+                                onClick={() => handleDocumentDelete(doc.id)}
+                                className="btn btn-secondary"
+                                style={{ padding: '4px 12px', fontSize: '14px', background: '#dc2626', borderColor: '#dc2626' }}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                      {inspectionReports.map(file => (
+                        <tr key={`file-${file.id}`}>
+                          <td>Inspection Report</td>
+                          <td>{file.original_name}</td>
+                          <td>
+                            <span style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>N/A</span>
+                          </td>
+                          <td>{new Date(file.created_at).toLocaleDateString()}</td>
+                          <td>
+                            <div style={{ display: 'flex', gap: '8px' }}>
+                              <a
+                                href={`/api/files/download/${file.id}`}
+                                className="btn btn-secondary"
+                                style={{ padding: '4px 12px', fontSize: '14px' }}
+                                download
+                              >
+                                Download DOCX
+                              </a>
+                              <button
+                                onClick={() => handleFileDelete(file.id)}
+                                className="btn btn-secondary"
+                                style={{ padding: '4px 12px', fontSize: '14px', background: '#dc2626', borderColor: '#dc2626' }}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                );
+              })()}
             </div>
 
             <div>
               <h4 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '12px' }}>Uploaded Files</h4>
-              {uploadedFiles.length === 0 ? (
-                <p style={{ color: 'var(--text-secondary)' }}>No uploaded files yet. Click "Upload File" to add files.</p>
-              ) : (
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>File Name</th>
-                      <th>Size</th>
-                      <th>Uploaded</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {uploadedFiles.map(file => (
-                      <tr key={file.id}>
-                        <td>{file.original_name}</td>
-                        <td>{file.file_size ? `${(file.file_size / 1024).toFixed(1)} KB` : 'N/A'}</td>
-                        <td>{new Date(file.created_at).toLocaleDateString()}</td>
-                        <td>
-                          <div style={{ display: 'flex', gap: '8px' }}>
-                            <a
-                              href={`/api/files/download/${file.id}`}
-                              className="btn btn-secondary"
-                              style={{ padding: '4px 12px', fontSize: '14px' }}
-                            >
-                              Download
-                            </a>
-                            <button
-                              onClick={() => handleFileDelete(file.id)}
-                              className="btn btn-secondary"
-                              style={{ padding: '4px 12px', fontSize: '14px', background: '#dc2626', borderColor: '#dc2626' }}
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        </td>
+              {(() => {
+                const regularFiles = uploadedFiles.filter(f => !f.original_name?.includes('Inspection Report'));
+                
+                return regularFiles.length === 0 ? (
+                  <p style={{ color: 'var(--text-secondary)' }}>No uploaded files yet. Click "Upload File" to add files.</p>
+                ) : (
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>File Name</th>
+                        <th>Size</th>
+                        <th>Uploaded</th>
+                        <th>Actions</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+                    </thead>
+                    <tbody>
+                      {regularFiles.map(file => (
+                        <tr key={file.id}>
+                          <td>{file.original_name}</td>
+                          <td>{file.file_size ? `${(file.file_size / 1024).toFixed(1)} KB` : 'N/A'}</td>
+                          <td>{new Date(file.created_at).toLocaleDateString()}</td>
+                          <td>
+                            <div style={{ display: 'flex', gap: '8px' }}>
+                              <a
+                                href={`/api/files/download/${file.id}`}
+                                className="btn btn-secondary"
+                                style={{ padding: '4px 12px', fontSize: '14px' }}
+                              >
+                                Download
+                              </a>
+                              <button
+                                onClick={() => handleFileDelete(file.id)}
+                                className="btn btn-secondary"
+                                style={{ padding: '4px 12px', fontSize: '14px', background: '#dc2626', borderColor: '#dc2626' }}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                );
+              })()}
             </div>
           </div>
         )}
