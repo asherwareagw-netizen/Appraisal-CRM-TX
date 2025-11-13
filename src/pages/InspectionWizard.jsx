@@ -711,6 +711,73 @@ function RoofSystemStep({ data, setFormData }) {
               rows="3"
             />
           </div>
+
+          {/* Estimating Fields */}
+          <div style={{ 
+            marginTop: '24px', 
+            padding: '20px', 
+            background: 'var(--primary-bg)', 
+            borderRadius: '8px',
+            border: '2px solid var(--primary)'
+          }}>
+            <h3 style={{ marginBottom: '16px', color: 'var(--primary)' }}>📊 Repair Estimate Information</h3>
+            <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '16px' }}>
+              These details will automatically generate the repair estimate.
+            </p>
+
+            <div className="form-group">
+              <label>Total Roof Size (Squares) *</label>
+              <input 
+                type="number" 
+                value={damageDetails.roofSquares || ''} 
+                onChange={(e) => updateDamageDetails('roofSquares', e.target.value)}
+                className="form-control"
+                placeholder="e.g., 25"
+                step="0.1"
+                min="0"
+              />
+              <small style={{ color: 'var(--text-secondary)', display: 'block', marginTop: '4px' }}>
+                1 square = 100 sq ft of roof
+              </small>
+            </div>
+
+            <div className="form-group">
+              <label>Shingle Grade to Replace *</label>
+              <select 
+                value={damageDetails.shingleGrade || ''} 
+                onChange={(e) => updateDamageDetails('shingleGrade', e.target.value)}
+                className="form-control"
+              >
+                <option value="">Select shingle grade...</option>
+                <option value="3-tab">3-Tab (Standard)</option>
+                <option value="laminated">Laminated / Architectural</option>
+                <option value="high-grade">High-Grade Laminated</option>
+                <option value="impact-resistant">Impact-Resistant</option>
+              </select>
+            </div>
+
+            <div className="form-group">
+              <label>Include Underlayment Replacement?</label>
+              <div style={{ display: 'flex', gap: '12px' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                  <input 
+                    type="radio" 
+                    checked={damageDetails.includeUnderlayment === true} 
+                    onChange={() => updateDamageDetails('includeUnderlayment', true)}
+                  />
+                  Yes
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                  <input 
+                    type="radio" 
+                    checked={damageDetails.includeUnderlayment === false} 
+                    onChange={() => updateDamageDetails('includeUnderlayment', false)}
+                  />
+                  No
+                </label>
+              </div>
+            </div>
+          </div>
         </div>
       )}
       

@@ -4,6 +4,7 @@ import { createCalendarEvent } from '../services/googleCalendarService.js';
 import { requireAuth, requireOrganization, loadAppraisalForUser } from '../middleware/auth.js';
 import { generateInspectionDocument } from '../services/inspectionDocGenerator.js';
 import { generateEstimateFromInspection } from '../services/estimateGenerator.js';
+import { generateAutoScopeItems, upsertAutoScopeItems } from '../services/autoScopeGenerator.js';
 
 const router = express.Router();
 
@@ -327,6 +328,15 @@ router.post('/:id/finalize', async (req, res) => {
     }
     
     try {
+      // Auto-generate scope items from inspection questionnaire answers
+      const inspectionData = inspection.rows[0].inspection_data || {};
+      const autoScopeItems = await generateAutoScopeItems(id, inspectionData, client);
+      
+      if (autoScopeItems.length > 0) {
+        await upsertAutoScopeItems(id, autoScopeItems, client);
+        console.log(`Auto-generated ${autoScopeItems.length} scope items from inspection questionnaire`);
+      }
+      
       // Generate inspection document (pass client to participate in transaction)
       await generateInspectionDocument(id, client);
       
