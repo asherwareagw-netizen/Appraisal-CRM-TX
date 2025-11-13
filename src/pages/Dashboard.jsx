@@ -74,6 +74,7 @@ function Dashboard() {
         credentials: 'include'
       });
       fetchNotifications();
+      window.dispatchEvent(new CustomEvent('notificationRead'));
     } catch (error) {
       console.error('Error marking notification as read:', error);
     }
@@ -86,6 +87,7 @@ function Dashboard() {
         credentials: 'include'
       });
       fetchNotifications();
+      window.dispatchEvent(new CustomEvent('notificationRead'));
     } catch (error) {
       console.error('Error marking all as read:', error);
     }

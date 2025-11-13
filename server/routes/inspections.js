@@ -2,6 +2,7 @@ import express from 'express';
 import { pool } from '../db.js';
 import { createCalendarEvent } from '../services/googleCalendarService.js';
 import { requireAuth, requireOrganization, loadAppraisalForUser } from '../middleware/auth.js';
+import { generateInspectionDocument } from '../services/inspectionDocGenerator.js';
 
 const router = express.Router();
 
@@ -207,6 +208,82 @@ router.post('/forms', async (req, res) => {
   } catch (error) {
     console.error('Error creating form:', error);
     res.status(500).json({ error: 'Failed to create form' });
+  }
+});
+
+router.post('/:id/generate-report', async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    const inspection = await pool.query(`
+      SELECT i.*, a.id as appraisal_id 
+      FROM inspections i 
+      JOIN appraisals a ON i.appraisal_id = a.id 
+      WHERE i.id = $1 AND a.organization_id = $2
+    `, [id, req.user.organization_id]);
+    
+    if (inspection.rows.length === 0) {
+      return res.status(404).json({ error: 'Inspection not found' });
+    }
+    
+    if (req.user.role !== 'owner' && req.user.role !== 'admin') {
+      const accessCheck = await pool.query(`
+        SELECT 1 FROM appraisal_access
+        WHERE user_id = $1 AND appraisal_id = $2
+      `, [req.user.id, inspection.rows[0].appraisal_id]);
+      
+      if (accessCheck.rows.length === 0) {
+        return res.status(403).json({ error: 'Access denied to this inspection' });
+      }
+    }
+    
+    const result = await generateInspectionDocument(id);
+    res.json(result);
+  } catch (error) {
+    console.error('Error generating inspection report:', error);
+    res.status(500).json({ error: 'Failed to generate inspection report' });
+  }
+});
+
+router.post('/:id/finalize', async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    const inspection = await pool.query(`
+      SELECT i.*, a.id as appraisal_id 
+      FROM inspections i 
+      JOIN appraisals a ON i.appraisal_id = a.id 
+      WHERE i.id = $1 AND a.organization_id = $2
+    `, [id, req.user.organization_id]);
+    
+    if (inspection.rows.length === 0) {
+      return res.status(404).json({ error: 'Inspection not found' });
+    }
+    
+    if (req.user.role !== 'owner' && req.user.role !== 'admin') {
+      const accessCheck = await pool.query(`
+        SELECT can_edit FROM appraisal_access
+        WHERE user_id = $1 AND appraisal_id = $2
+      `, [req.user.id, inspection.rows[0].appraisal_id]);
+      
+      if (accessCheck.rows.length === 0 || !accessCheck.rows[0].can_edit) {
+        return res.status(403).json({ error: 'You do not have edit permission for this inspection' });
+      }
+    }
+    
+    const result = await pool.query(`
+      UPDATE inspections
+      SET status = 'completed', completed_date = NOW(), updated_at = NOW()
+      WHERE id = $1
+      RETURNING *
+    `, [id]);
+    
+    await generateInspectionDocument(id);
+    
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error('Error finalizing inspection:', error);
+    res.status(500).json({ error: 'Failed to finalize inspection' });
   }
 });
 

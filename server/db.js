@@ -590,6 +590,138 @@ export async function initializeDatabase() {
       WHERE role = 'user' AND accepted_at IS NULL
     `);
     
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS roof_scopes (
+        id SERIAL PRIMARY KEY,
+        inspection_id INTEGER REFERENCES inspections(id) ON DELETE CASCADE,
+        roof_type VARCHAR(100),
+        shingle_type VARCHAR(100),
+        hip_ridge_profile VARCHAR(100),
+        pitch VARCHAR(50),
+        layers_of_shingles INTEGER,
+        underlayment_type VARCHAR(100),
+        ridge_vent BOOLEAN,
+        ridge_vent_linear_ft DECIMAL(10, 2),
+        turtle_vents_count INTEGER,
+        pipe_jacks_count INTEGER,
+        rain_stacks_count INTEGER,
+        satellite_dish_present BOOLEAN,
+        valley_metal_present BOOLEAN,
+        valley_metal_linear_ft DECIMAL(10, 2),
+        decking_thickness VARCHAR(50),
+        decking_condition_notes TEXT,
+        other_roof_notes TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS elevation_scopes (
+        id SERIAL PRIMARY KEY,
+        inspection_id INTEGER REFERENCES inspections(id) ON DELETE CASCADE,
+        side VARCHAR(50) CHECK (side IN ('front', 'right', 'rear', 'left')),
+        window_screens_count INTEGER,
+        solar_screens_count INTEGER,
+        downspouts_count INTEGER,
+        downspouts_total_linear_ft DECIMAL(10, 2),
+        gutters_present BOOLEAN,
+        gutters_total_linear_ft DECIMAL(10, 2),
+        siding_type VARCHAR(100),
+        siding_damage_notes TEXT,
+        other_observations TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS fence_scopes (
+        id SERIAL PRIMARY KEY,
+        inspection_id INTEGER REFERENCES inspections(id) ON DELETE CASCADE,
+        height_ft DECIMAL(10, 2),
+        needs_stain_or_paint BOOLEAN,
+        paint_or_stain_both_sides BOOLEAN,
+        overall_notes TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS fence_sections (
+        id SERIAL PRIMARY KEY,
+        fence_scope_id INTEGER REFERENCES fence_scopes(id) ON DELETE CASCADE,
+        section_label VARCHAR(100),
+        length_ft DECIMAL(10, 2),
+        notes TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS misc_scopes (
+        id SERIAL PRIMARY KEY,
+        inspection_id INTEGER REFERENCES inspections(id) ON DELETE CASCADE,
+        item_name VARCHAR(255),
+        description TEXT,
+        quantity DECIMAL(10, 2),
+        unit VARCHAR(50),
+        notes TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS inspection_field_statuses (
+        id SERIAL PRIMARY KEY,
+        inspection_id INTEGER REFERENCES inspections(id) ON DELETE CASCADE,
+        field_name VARCHAR(255) NOT NULL,
+        section VARCHAR(100) NOT NULL,
+        status VARCHAR(50) DEFAULT 'pending' CHECK (status IN ('pending', 'filled', 'na', 'unknown')),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(inspection_id, field_name, section)
+      )
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_roof_scopes_inspection ON roof_scopes(inspection_id)
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_elevation_scopes_inspection ON elevation_scopes(inspection_id)
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_fence_scopes_inspection ON fence_scopes(inspection_id)
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_misc_scopes_inspection ON misc_scopes(inspection_id)
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_field_statuses_inspection ON inspection_field_statuses(inspection_id, status)
+    `);
+    
+    await client.query(`
+      DO $$ BEGIN
+        ALTER TABLE inspections ADD COLUMN IF NOT EXISTS general_notes TEXT;
+      EXCEPTION
+        WHEN duplicate_column THEN NULL;
+      END $$;
+    `);
+    
+    await client.query(`
+      DO $$ BEGIN
+        ALTER TABLE inspections ADD COLUMN IF NOT EXISTS companycam_project_id VARCHAR(255);
+      EXCEPTION
+        WHEN duplicate_column THEN NULL;
+      END $$;
+    `);
+    
     await client.query('COMMIT');
     console.log('Database initialized successfully');
   } catch (error) {

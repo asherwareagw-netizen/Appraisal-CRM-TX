@@ -7,6 +7,8 @@ import AppraisalDetail from './pages/AppraisalDetail';
 import Clients from './pages/Clients';
 import Inspections from './pages/Inspections';
 import InspectionForm from './pages/InspectionForm';
+import InspectionWizard from './pages/InspectionWizard';
+import InspectionSummary from './pages/InspectionSummary';
 import SignaturePage from './pages/SignaturePage';
 import CarrierManagement from './pages/CarrierManagement';
 import CalendarManagement from './pages/CalendarManagement';
@@ -66,7 +68,17 @@ function Navigation() {
     if (isAuthenticated) {
       fetchUnreadCount();
       const interval = setInterval(fetchUnreadCount, 60000);
-      return () => clearInterval(interval);
+      
+      const handleNotificationRead = () => {
+        fetchUnreadCount();
+      };
+      
+      window.addEventListener('notificationRead', handleNotificationRead);
+      
+      return () => {
+        clearInterval(interval);
+        window.removeEventListener('notificationRead', handleNotificationRead);
+      };
     }
   }, [isAuthenticated]);
   
@@ -178,6 +190,8 @@ function App() {
               <Route path="/clients" element={<ProtectedRoute><Clients /></ProtectedRoute>} />
               <Route path="/inspections" element={<ProtectedRoute><Inspections /></ProtectedRoute>} />
               <Route path="/inspections/:id/form" element={<ProtectedRoute><InspectionForm /></ProtectedRoute>} />
+              <Route path="/inspections/:inspectionId/wizard" element={<ProtectedRoute><InspectionWizard /></ProtectedRoute>} />
+              <Route path="/inspections/:inspectionId/summary" element={<ProtectedRoute><InspectionSummary /></ProtectedRoute>} />
               <Route path="/carriers" element={<ProtectedRoute><CarrierManagement /></ProtectedRoute>} />
               <Route path="/calendar" element={<ProtectedRoute><CalendarManagement /></ProtectedRoute>} />
               <Route path="/inbox" element={<ProtectedRoute><EmailInbox /></ProtectedRoute>} />

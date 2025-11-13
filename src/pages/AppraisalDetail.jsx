@@ -106,8 +106,7 @@ function AppraisalDetail() {
         credentials: 'include'
       });
       const data = await response.json();
-      const limitedUsers = data.filter(m => m.role === 'limited');
-      setTeamMembers(limitedUsers);
+      setTeamMembers(data);
     } catch (error) {
       console.error('Error fetching team members:', error);
     }
@@ -535,6 +534,28 @@ function AppraisalDetail() {
     }
   };
 
+  const handleDocumentDelete = async (documentId) => {
+    if (!confirm('Are you sure you want to delete this document?')) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/documents/${documentId}`, {
+        method: 'DELETE'
+      });
+
+      if (response.ok) {
+        setDocuments(documents.filter(d => d.id !== documentId));
+        alert('Document deleted successfully!');
+      } else {
+        alert('Failed to delete document');
+      }
+    } catch (error) {
+      console.error('Error deleting document:', error);
+      alert('An error occurred while deleting document');
+    }
+  };
+
   if (loading || !appraisal) {
     return (
       <div className="container">
@@ -877,15 +898,24 @@ function AppraisalDetail() {
                         </td>
                         <td>{new Date(doc.created_at).toLocaleDateString()}</td>
                         <td>
-                          <a 
-                            href={`/api/documents/view/${id}/demand-letter`} 
-                            target="_blank" 
-                            rel="noopener noreferrer"
-                            className="btn btn-secondary"
-                            style={{ padding: '4px 12px', fontSize: '14px' }}
-                          >
-                            View PDF
-                          </a>
+                          <div style={{ display: 'flex', gap: '8px' }}>
+                            <a 
+                              href={`/api/documents/view/${id}/demand-letter`} 
+                              target="_blank" 
+                              rel="noopener noreferrer"
+                              className="btn btn-secondary"
+                              style={{ padding: '4px 12px', fontSize: '14px' }}
+                            >
+                              View PDF
+                            </a>
+                            <button
+                              onClick={() => handleDocumentDelete(doc.id)}
+                              className="btn btn-secondary"
+                              style={{ padding: '4px 12px', fontSize: '14px', background: '#dc2626', borderColor: '#dc2626' }}
+                            >
+                              Delete
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -950,18 +980,32 @@ function AppraisalDetail() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 {inspections.map(inspection => (
                   <div key={inspection.id} className="card" style={{ background: 'var(--background)' }}>
-                    <p><strong>Inspector:</strong> {inspection.inspector_name}</p>
-                    <p><strong>Scheduled:</strong> {new Date(inspection.scheduled_date).toLocaleString()}</p>
-                    <p><strong>Status:</strong> <span className={`badge badge-${inspection.status === 'completed' ? 'completed' : 'in-progress'}`}>{inspection.status}</span></p>
-                    {inspection.status !== 'completed' && (
-                      <button 
-                        className="btn btn-primary" 
-                        style={{ marginTop: '12px' }}
-                        onClick={() => navigate(`/inspections/${inspection.id}/form`)}
-                      >
-                        Fill Inspection Form
-                      </button>
-                    )}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
+                      <div>
+                        <p><strong>Inspector:</strong> {inspection.inspector_name}</p>
+                        <p><strong>Scheduled:</strong> {new Date(inspection.scheduled_date).toLocaleString()}</p>
+                        {inspection.completed_date && (
+                          <p><strong>Completed:</strong> {new Date(inspection.completed_date).toLocaleString()}</p>
+                        )}
+                        <p><strong>Status:</strong> <span className={`badge badge-${inspection.status === 'completed' ? 'completed' : 'in-progress'}`}>{inspection.status}</span></p>
+                      </div>
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <button 
+                          className="btn btn-primary" 
+                          onClick={() => navigate(`/inspections/${inspection.id}/summary`)}
+                        >
+                          View Summary
+                        </button>
+                        {inspection.status !== 'completed' && (
+                          <button 
+                            className="btn btn-secondary" 
+                            onClick={() => navigate(`/inspections/${inspection.id}/wizard`)}
+                          >
+                            Field Scope
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1051,9 +1095,9 @@ function AppraisalDetail() {
                     fontSize: '14px',
                     color: '#1e3a8a'
                   }}>
-                    <p style={{ margin: '0 0 8px 0', fontWeight: 500 }}>No limited users available</p>
+                    <p style={{ margin: '0 0 8px 0', fontWeight: 500 }}>No team members available</p>
                     <p style={{ margin: 0 }}>
-                      You need to invite team members with limited access before you can share this file.
+                      You need to invite team members before you can share this file.
                       Go to Settings → Team Management to send invitations.
                     </p>
                   </div>

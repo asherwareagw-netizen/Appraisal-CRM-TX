@@ -1,0 +1,250 @@
+You are an expert full-stack engineer building a **Field Scope App** that plugs into my existing appraisal automation CRM.
+
+## High-Level Goal
+
+Build a browser-based app used during **field inspections** to capture structured scope data (roof, elevations, fence, misc) for each claim file.
+
+The data must:
+- Be tied to an existing claim/file (from the CRM).
+- Be easy to review inside the CRM later.
+- Be structured so it can drive **automatic estimate creation** later.
+
+Do NOT ask me what stack to use. Choose a reasonable modern web stack that runs cleanly on Replit (for example: a simple Node/Express backend + a small frontend, with any lightweight SQL database) and implement it.
+
+---
+
+## Core Requirements
+
+### 1. Claim/File Link
+
+- Every inspection must tie to a `claim`/`file`.
+- Support a unique `external_id` that represents the claim ID from the CRM.
+- The app should:
+  - Accept `external_id` (e.g., via URL parameter, query param, or searchable dropdown).
+  - Display read-only claim info (address, name) at the top *if* claim data exists locally.
+  - If needed, create/sync a local `claim` record the first time an inspection is done.
+
+### 2. Data Model
+
+Design a minimal but extendable relational schema. Example structure (you can tweak but keep these concepts):
+
+**Table: `claims`**
+- `id` (PK)
+- `external_id` (string, CRM ID)
+- `address` (string)
+- `created_at`
+- `updated_at`
+
+**Table: `inspections`**
+- `id` (PK)
+- `claim_id` (FK → claims.id)
+- `inspector_name` (string)
+- `inspection_date` (date/datetime)
+- `general_notes` (text)
+- `created_at`
+- `updated_at`
+
+**Table: `roof_scopes`**
+- `id` (PK)
+- `inspection_id` (FK)
+- `roof_type` (string; e.g. 3-tab, architectural, metal, tile, flat)
+- `shingle_type` (string; e.g. brand/profile or “30-yr arch”, etc.)
+- `hip_ridge_profile` (string; e.g. “high profile”, “ridge cap only”)
+- `pitch` (string or numeric)
+- `layers_of_shingles` (integer)
+- `underlayment_type` (string; felt, synthetic, etc.)
+- `ridge_vent` (boolean)
+- `ridge_vent_linear_ft` (numeric, optional)
+- `turtle_vents_count` (integer)
+- `pipe_jacks_count` (integer)
+- `rain_stacks_count` (integer)
+- `satellite_dish_present` (boolean)
+- `valley_metal_present` (boolean)
+- `valley_metal_linear_ft` (numeric, optional)
+- `decking_thickness` (string; e.g. "3/8", "7/16", "1/2")
+- `decking_condition_notes` (text)
+- `other_roof_notes` (text)
+
+**Table: `elevation_scopes`**
+- `id` (PK)
+- `inspection_id` (FK)
+- `side` (string/enum: "front", "right", "rear", "left")
+- `window_screens_count` (integer)
+- `solar_screens_count` (integer)
+- `downspouts_count` (integer)
+- `downspouts_total_linear_ft` (numeric)
+- `gutters_present` (boolean)
+- `gutters_total_linear_ft` (numeric)
+- `siding_type` (string)
+- `siding_damage_notes` (text)
+- `other_observations` (text)
+
+(For downspouts/gutters, **total linear footage per side** is enough. Inspector can note “2 @ 22'” in `other_observations` if desired.)
+
+**Table: `fence_scopes`**
+- `id` (PK)
+- `inspection_id` (FK)
+- `height_ft` (numeric)
+- `needs_stain_or_paint` (boolean)
+- `paint_or_stain_both_sides` (boolean)  // for “double square footage” logic later
+- `overall_notes` (text)
+
+**Table: `fence_sections`**
+- `id` (PK)
+- `fence_scope_id` (FK → fence_scopes.id)
+- `section_label` (string; e.g. “left run”, “rear section 1”, or just “section 1”)
+- `length_ft` (numeric)
+- `notes` (text, optional)
+
+**Table: `misc_scopes`**
+- `id` (PK)
+- `inspection_id` (FK)
+- `item_name` (string)
+- `description` (text)
+- `quantity` (numeric)
+- `unit` (string; e.g. “ea”, “lf”, “sq”)
+- `notes` (text)
+
+This needs to be **clean enough** for a later service to map directly to estimating line items.
+
+---
+
+## Question Flow / UX Logic
+
+The inspector uses this app on-site during an inspection. Build a **wizard-style flow** with steps:
+
+1. Select/confirm claim
+2. Roof details
+3. Elevations (front, right, rear, left)
+4. Fence sections
+5. Miscellaneous items
+6. Review & finalize
+
+### Skippable Questions That Circle Back
+
+- On each step, questions can be left blank/skipped.
+- The app must **track skipped fields**.
+- After the last step, automatically show a **“Missing Info” / “Pending Fields” screen** that:
+  - Lists all fields that are still empty, grouped by section:
+    - Roof
+    - Front elevation
+    - Right elevation
+    - Rear elevation
+    - Left elevation
+    - Fence
+    - Misc
+  - For each missing field, allow the inspector either to:
+    - Enter a value, or
+    - Mark it explicitly as “N/A” or “Unknown”.
+
+- Finalization rule:
+  - An inspection can only be **finalized** when every tracked field is either:
+    - Filled with a value, OR
+    - Explicitly flagged as “N/A” or “Unknown”.
+  - Once finalized, keep the record editable but clearly show its status (e.g. “Finalized” flag).
+
+You can track `status` and field flags however you prefer (e.g., a `status` column on `inspections` and JSON or a companion table for field flags), but make it straightforward to query later.
+
+---
+
+## Form Details & UX
+
+- Use fast, mobile-friendly inputs:
+  - Numeric inputs for counts (vents, screens, downspouts, etc.) and linear feet.
+  - Text fields for notes.
+  - Dropdowns for standardized fields:
+    - roof_type
+    - underlayment_type
+    - hip_ridge_profile
+  - Checkboxes/toggles for booleans (present/absent, needs stain, etc.).
+- Show subtle indicators for:
+  - Pending/unanswered fields (e.g., a small icon or color tag).
+  - Fields marked “N/A” (greyed out).
+
+- Fence step:
+  - First collect overall fence info (height_ft, needs_stain_or_paint, paint_or_stain_both_sides).
+  - Then allow adding multiple **sections**:
+    - `section_label`
+    - `length_ft`
+    - optional notes
+  - Show running total of fence linear footage.
+
+---
+
+## API Endpoints
+
+Implement RESTful JSON APIs for basic operations:
+
+- `POST /api/claims`
+  - Create or upsert a claim (by `external_id`).
+- `GET /api/claims/:external_id`
+  - Get claim by external CRM ID.
+- `POST /api/inspections`
+  - Create a new inspection tied to a claim.
+- `GET /api/inspections/:id`
+  - Get an inspection with its related scope records (`roof_scopes`, `elevation_scopes`, `fence_scopes` + `fence_sections`, `misc_scopes`).
+- `PUT /api/inspections/:id`
+  - Update an inspection and its scope data.
+- `GET /api/claims/:claimId/inspections`
+  - List inspections for a given claim.
+
+Design responses so a separate service can easily generate an estimate payload from this data.
+
+Add a placeholder function like:
+- `generateEstimatePayloadFromInspection(inspectionId)`  
+that returns structured JSON in a way that will later map to line items.
+
+---
+
+## UI for CRM View
+
+Create two main frontend views:
+
+1. **Inspection Wizard**
+   - Used in the field.
+   - Step-by-step flow described above.
+
+2. **Inspection Summary / Read-Only View**
+   - Group data clearly:
+     - Roof
+     - Front / Right / Rear / Left Elevations
+     - Fence (with sections)
+     - Misc
+   - This view should be embeddable or easily linked from the main CRM.
+   - It’s primarily for:
+     - Office staff reviewing the inspection.
+     - Feeding data into the estimating automation.
+
+Include a simple **inspection list** per claim:
+- `GET /claims/:claimId/inspections` view:
+  - Show date, inspector_name, status (e.g. Draft/Finalized), and “Open / Edit” button.
+
+---
+
+## Photos
+
+- **Do not** implement photo uploads for now.
+- Assume photos are handled separately in CompanyCam.
+- Optionally add a field on `inspections` for a `companycam_project_id` or simple text field for “Photo album reference”, but no image handling is required in this version.
+
+---
+
+## Code Quality & Project Layout
+
+- Use a clean project structure (backend + frontend separated).
+- Use clear types/interfaces for:
+  - RoofScope
+  - ElevationScope
+  - FenceScope
+  - FenceSection
+  - MiscScope
+- Add comments where future CRM/estimate integration would plug in.
+- Provide a `README.md` that explains:
+  - How to run the project on Replit.
+  - How to run migrations / initialize the DB.
+  - How to open the field scope app in the browser.
+
+Deliver a working project with:
+- At least one sample claim and inspection seeded.
+- Fully functional wizard (with skip + circle-back behavior).
+- Functional read-only summary view.

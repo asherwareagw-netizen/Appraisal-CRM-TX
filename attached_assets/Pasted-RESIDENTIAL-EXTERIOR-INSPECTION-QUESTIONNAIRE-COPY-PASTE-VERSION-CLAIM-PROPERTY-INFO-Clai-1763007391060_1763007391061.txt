@@ -1,0 +1,210 @@
+RESIDENTIAL EXTERIOR INSPECTION QUESTIONNAIRE (COPY/PASTE VERSION)
+
+⸻
+
+CLAIM & PROPERTY INFO
+	•	Claim number:
+	•	Policyholder name:
+	•	Address:
+	•	Inspector name:
+	•	Date of inspection:
+	•	Weather conditions:
+	•	Access issues / safety notes:
+
+⸻
+
+ROOF SYSTEM
+	•	Roof type (3-tab, architectural, designer, metal, tile, flat):
+	•	Shingle brand/profile:
+	•	Estimated age:
+	•	Roof pitch:
+	•	Layers of shingles:
+	•	Underlayment type (felt, synthetic, peel & stick):
+	•	Decking thickness:
+	•	Decking condition notes:
+
+Is there roof damage? (Yes/No)
+If NO → skip to next section
+If YES → continue:
+	•	Hail
+	•	Wind
+	•	Missing shingles
+	•	Creased tabs
+	•	Blisters
+	•	Granule loss
+	•	Tree impact
+	•	Storm-created opening
+	•	Other roof damage notes:
+
+Ridge / Valley / Edge Details
+	•	Ridge cap type (regular / high profile):
+	•	Valley metal present? (Yes/No):
+	•	Drip edge present? (Yes/No):
+	•	Drip edge painted? (Yes/No):
+
+⸻
+
+ELEVATIONS
+Repeat the following for EACH elevation: Front / Right / Rear / Left
+
+Elevation:
+Is there damage on this elevation? (Yes/No)
+If NO → skip to next elevation
+If YES → continue:
+
+Damage Categories (check all that apply):
+	•	Siding damage
+	•	Window damage
+	•	Window screen damage
+	•	Gutter damage
+	•	Downspout damage
+	•	Fascia/Soffit damage
+	•	Metals damage (trim)
+	•	Other exterior components
+
+⸻
+
+IF SIDING DAMAGE SELECTED:
+	•	Siding type (vinyl, wood, Hardie, stucco, brick):
+	•	Damage type (hail, cracks, holes, paint loss, warping, moisture):
+	•	Siding notes:
+
+IF WINDOW SCREEN DAMAGE SELECTED:
+	•	Regular screens damaged (#):
+	•	Solar screens damaged (#):
+
+IF WINDOW DAMAGE SELECTED:
+	•	Pane type (single/double):
+	•	Frame type (aluminum, vinyl, wood):
+	•	Damage type (cracked glass, dents, seal failure, fogging):
+	•	Window notes:
+
+IF GUTTER DAMAGE SELECTED:
+	•	Gutter present? (Yes/No):
+	•	Damage type (hail dents, bent, sagging, missing):
+	•	Mounting (through drip edge / behind drip edge):
+	•	Gutter notes:
+
+IF DOWNSPOUT DAMAGE SELECTED:
+	•	Damaged downspouts (#):
+	•	Damage type (dented, creased, pulled from wall):
+	•	Downspout notes:
+
+IF FASCIA / SOFFIT DAMAGE SELECTED:
+	•	Fascia or soffit:
+	•	Damage type (dented, cracked, rot, paint loss):
+	•	Fascia/soffit notes:
+
+IF METALS DAMAGE SELECTED:
+	•	Item damaged (garage trim, window trim, door trim, J-channel, drip cap):
+	•	Damage type:
+	•	Metals notes:
+
+IF OTHER ITEMS SELECTED:
+	•	Item:
+	•	Notes:
+
+⸻
+
+ROOF PROTRUSIONS / VENTS
+	•	Turtle vents (#):
+	•	Whirlybirds (#):
+	•	Ridge vent present? (Yes/No):
+	•	Rain stacks (#):
+	•	Pipe jacks (#):
+	•	Dryer/exhaust vents (#):
+	•	Furnace vent (#):
+	•	Range hood vent (#):
+	•	Chimney type & condition:
+	•	Satellite dish:
+	•	Detach & reset
+	•	Remove
+	•	Loose/unsecured
+	•	Notes:
+
+⸻
+
+SIDING & WALL SYSTEMS
+	•	Siding material:
+	•	Damage type (hail, cracks, holes, paint loss, moisture):
+	•	Trim condition (fascia, soffit, window trim, door trim):
+	•	Siding notes:
+
+⸻
+
+WINDOWS & DOORS
+	•	Window material (aluminum, vinyl, wood):
+	•	Pane type (single/double):
+	•	Window issues (fogged, cracked, seal failure):
+	•	Exterior doors type (metal, wood, fiberglass):
+	•	Door damage notes:
+
+⸻
+
+FENCING
+	•	Fence present? (Yes/No)
+If NO → skip
+If YES → continue:
+	•	Fence type (wood, metal, vinyl):
+	•	Height (ft):
+	•	Stain/paint present?
+	•	Needs stain/paint?
+	•	One side or both sides?
+
+Fence Sections:
+	•	Section 1 length:
+	•	Section 2 length:
+	•	Section 3 length:
+	•	Section 4 length:
+(Add additional sections as needed)
+
+Fence Damage:
+	•	Hail impacts
+	•	Rot
+	•	Missing boards
+	•	Leaning
+	•	Rail damage
+	•	Gate issues
+	•	Fence notes:
+
+⸻
+
+EXTERIOR STRUCTURES
+	•	Shed condition:
+	•	Detached garage condition:
+	•	Pergola / patio cover condition:
+	•	Carport condition:
+	•	Mailbox (brick/metal) condition:
+	•	AC condenser fins bent? (Yes/No):
+	•	Generator present?
+	•	Other structures:
+
+⸻
+
+MISCELLANEOUS ITEMS
+	•	Skylights (# + condition):
+	•	Solar panels (# + condition):
+	•	Exterior lights (#):
+	•	Deck/patio condition:
+	•	Retaining walls:
+	•	Sprinkler heads at house:
+	•	Playground equipment:
+	•	Trampoline:
+	•	Misc notes:
+
+⸻
+
+HAZARDS / ACCESS LIMITATIONS
+	•	Steep roof?
+	•	Second-story limitation?
+	•	Tree overhang?
+	•	Electrical hazards?
+	•	Animals present?
+	•	Areas not accessed:
+
+⸻
+
+FINAL NOTES
+	•	Additional inspector notes:
+	•	Items needing special attention:
+	•	Photos taken of all items? (Yes/No):
