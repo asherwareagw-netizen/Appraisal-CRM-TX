@@ -21,12 +21,12 @@ const upload = multer({
 router.use(requireAuth);
 router.use(requireOrganization);
 
-function extractField(text, patterns) {
-  for (const pattern of patterns) {
-    const match = text.match(pattern);
-    if (match) return (match[1] || match[0]).trim();
-  }
-  return null;
+// ─── Placeholder values used in the "sample" section of Xactimate estimates ───
+const SAMPLE_CLAIM_NUMBER  = '00-0000-000';
+const SAMPLE_POLICY_NUMBER = '00-00-0000-0';
+
+function toTitleCase(str) {
+  return str.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
 }
 
 function normalizeDate(dateStr) {
@@ -45,26 +45,137 @@ function normalizeDate(dateStr) {
   return null;
 }
 
-function extractName(text) {
-  // Look line-by-line for name labels to avoid grabbing subsequent label words
+/**
+ * Remove the sample/example block from the document.
+ * We find the placeholder claim number and remove the surrounding block.
+ * The block ends at the next blank line after the placeholder, or at most 800 chars later.
+ * This preserves real claim data that appears further in the document.
+ */
+function removeSampleSection(text) {
+  const idx = text.indexOf(SAMPLE_CLAIM_NUMBER);
+  if (idx === -1) return text;
+
+  // Start: back up to the last blank line before the placeholder (or max 600 chars)
+  const searchStart = Math.max(0, idx - 600);
+  const blockBefore = text.substring(searchStart, idx);
+  const blankBefore = blockBefore.lastIndexOf('\n\n');
+  const start = blankBefore !== -1 ? searchStart + blankBefore : searchStart;
+
+  // End: forward to the next blank line after the placeholder (or max 1000 chars)
+  const searchEnd = Math.min(text.length, idx + 1000);
+  const blockAfter = text.substring(idx, searchEnd);
+  const blankAfter = blockAfter.indexOf('\n\n');
+  const end = blankAfter !== -1 ? idx + blankAfter : searchEnd;
+
+  return text.substring(0, start) + '\n\n' + text.substring(end);
+}
+
+/**
+ * Try to parse the Xactimate header line format:
+ *   "LASTNAME, FIRSTNAME  CLAIM-NUMBER"
+ * This appears on one of the first ~15 non-empty lines, before any labelled fields.
+ * Returns { firstName, lastName, claimNumber } or null.
+ */
+function parseXactimateHeader(text) {
+  const lines = text.split('\n').slice(0, 20);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    // Pattern: ALL-CAPS "SMITH, JOHN 43-94W7-91F" or "SMITH-JONES, MARY ANN 43-94W7-91F"
+    const m = trimmed.match(/^([A-Z][A-Z\s\-']{1,30}),\s+([A-Z][A-Z\s\-']{1,30}?)\s{2,}([A-Z0-9][A-Z0-9\-]{4,25})\s*$/);
+    if (m && m[3] !== SAMPLE_CLAIM_NUMBER) {
+      return {
+        lastName:    toTitleCase(m[1].trim()),
+        firstName:   toTitleCase(m[2].trim().split(/\s+/)[0]),
+        claimNumber: m[3].trim()
+      };
+    }
+    // Some Xactimate docs only use a single space before the claim number
+    const m2 = trimmed.match(/^([A-Z][A-Z\s\-']{1,30}),\s+([A-Z][A-Z\s\-']{1,25})\s+([A-Z0-9]{2,}[\-][A-Z0-9\-]{4,25})\s*$/);
+    if (m2 && m2[3] !== SAMPLE_CLAIM_NUMBER) {
+      return {
+        lastName:    toTitleCase(m2[1].trim()),
+        firstName:   toTitleCase(m2[2].trim().split(/\s+/)[0]),
+        claimNumber: m2[3].trim()
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * After the Xactimate header line, the next short, title-cased non-blank line
+ * is typically the insurance company name.
+ */
+function parseXactimateCarrier(text) {
+  const lines = text.split('\n').slice(0, 25);
+  let foundHeader = false;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+
+    if (!foundHeader) {
+      // Detect the header line (LASTNAME, FIRSTNAME CLAIMNUM)
+      if (/^[A-Z][A-Z\s\-']+,\s+[A-Z][A-Z\s\-']+\s+[A-Z0-9][A-Z0-9\-]{4,}/.test(trimmed)) {
+        foundHeader = true;
+      }
+      continue;
+    }
+
+    // Skip lines that are clearly not a carrier name
+    if (/^\d+$/.test(trimmed)) continue;             // page number
+    if (/^P\.?O\.?\s*Box/i.test(trimmed)) continue;  // PO Box
+    if (/\d{5}/.test(trimmed)) continue;              // zip code line
+    if (/^(A |An |The )/i.test(trimmed)) continue;    // "A Participating..."
+    if (/Fax|Phone|Tel:/i.test(trimmed)) continue;    // contact lines
+    if (trimmed.length > 60 || trimmed.length < 3) continue;
+
+    return trimmed;
+  }
+  return null;
+}
+
+/**
+ * General labeled-field extractor — finds the first matching label in flat text.
+ */
+function extractField(text, patterns) {
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    if (match) return (match[1] || match[0]).trim();
+  }
+  return null;
+}
+
+/**
+ * Extract all matching values for a pattern (to skip placeholder matches).
+ */
+function extractAllMatches(text, pattern) {
+  const results = [];
+  const re = new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g');
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    results.push((m[1] || m[0]).trim());
+  }
+  return results;
+}
+
+/**
+ * Extract name from labelled fields (fallback when Xactimate header not found).
+ */
+function extractNameFromLabels(text) {
   const lines = text.split('\n');
   const nameLabels = [
     /named\s+insured\s*[:\-]?\s*(.+)/i,
     /insured(?:'s)?\s*(?:name)?\s*[:\-]\s*(.+)/i,
     /policy\s*holder\s*[:\-]?\s*(.+)/i,
     /claimant\s*[:\-]?\s*(.+)/i,
-    /customer(?:\s+name)?\s*[:\-]?\s*(.+)/i,
   ];
   for (const line of lines) {
     for (const pat of nameLabels) {
       const m = line.match(pat);
       if (m) {
         const raw = m[1].trim();
-        // Only words that look like name parts (capitalized, letters/hyphens/apostrophes)
         const nameParts = raw.split(/\s+/).filter(w => /^[A-Z][a-zA-Z'\-]{0,20}$/.test(w));
-        if (nameParts.length >= 2 && nameParts.length <= 4) {
-          return nameParts.join(' ');
-        }
+        if (nameParts.length >= 2 && nameParts.length <= 4) return nameParts.join(' ');
         if (nameParts.length === 1 && raw.length < 30) return raw;
       }
     }
@@ -72,28 +183,57 @@ function extractName(text) {
   return null;
 }
 
+/**
+ * Extract full address from labeled lines, supporting multi-line Xactimate format:
+ *   Property:    123 Main St
+ *                Austin TX 78701
+ */
 function extractAddress(text) {
-  // Search line-by-line for address labels to capture the full address on that line
   const lines = text.split('\n');
   const addrLabels = [
-    /(?:loss\s+location|property\s+address|risk\s+address|location\s+of\s+loss)\s*[:\-]?\s*(\d.+)/i,
+    /(?:loss\s+location|property(?:\s+address)?|risk\s+address|location\s+of\s+loss|insured\s+location)\s*[:\-]?\s*(\d.+)/i,
     /(?:insured\s+address|mailing\s+address|home\s+address|street\s+address)\s*[:\-]?\s*(\d.+)/i,
   ];
-  for (const line of lines) {
+
+  for (let i = 0; i < lines.length; i++) {
     for (const pat of addrLabels) {
-      const m = line.match(pat);
-      if (m && m[1].trim().length > 5) return m[1].trim();
+      const m = lines[i].match(pat);
+      if (m) {
+        let addr = m[1].trim();
+        // If the address line doesn't have a state+zip, check the next line
+        if (!/[A-Z]{2}\s+\d{5}/.test(addr) && i + 1 < lines.length) {
+          const nextLine = lines[i + 1].trim();
+          if (nextLine && /[A-Z]{2}\s+\d{5}/.test(nextLine)) {
+            addr = addr + ', ' + nextLine;
+          }
+        }
+        if (addr.length > 5) return addr;
+      }
     }
   }
-  // Fallback: look for a standalone address line (number + street + state + zip pattern)
+
+  // Fallback: standalone line matching "123 Street, City, ST 12345"
   for (const line of lines) {
     const m = line.match(/^\s*(\d+\s+[A-Za-z].+,\s*[A-Za-z\s]+,\s*[A-Z]{2}\s+\d{5})\s*$/);
     if (m) return m[1].trim();
   }
+
+  // Fallback: "123 Street\nCity ST 12345" across consecutive lines
+  for (let i = 0; i < lines.length - 1; i++) {
+    const street = lines[i].trim();
+    const cityLine = lines[i + 1].trim();
+    if (/^\d+\s+[A-Za-z]/.test(street) && /[A-Z]{2}\s+\d{5}/.test(cityLine)) {
+      return street + ', ' + cityLine;
+    }
+  }
+
   return null;
 }
 
-function extractCarrier(text) {
+/**
+ * Extract carrier from labeled lines, with quality filters.
+ */
+function extractCarrierFromLabels(text) {
   const lines = text.split('\n');
   const patterns = [
     /(?:insurance\s+company|carrier|insurer|underwriter)\s*[:\-]?\s*(.+)/i,
@@ -104,106 +244,118 @@ function extractCarrier(text) {
       const m = line.match(pat);
       if (m) {
         const val = m[1].trim();
-        if (val.length > 3 && val.length < 80 && !/^\d/.test(val)) return val;
+        if (val.length > 3 && val.length < 80 && !/^\d/.test(val) && !/^(of|the|a|an)\b/i.test(val)) {
+          return val;
+        }
       }
     }
   }
   return null;
 }
 
-function parseCarrierDocument(text) {
-  const t = text.replace(/\r\n/g, '\n');
-  const flat = t.replace(/\n+/g, ' ');
+function parseCarrierDocument(rawText) {
+  const t = rawText.replace(/\r\n/g, '\n');
 
-  // Claim number — search flat text
-  const claimNumber = extractField(flat, [
-    /claim\s*(?:number|#|no\.?)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{4,30})/i,
-    /claim\s*id\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-]{4,24})/i,
-    /file\s*(?:number|#|no\.?)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-]{4,24})/i,
-    /reference\s*(?:number|#|no\.?)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-]{4,24})/i,
-  ]);
+  // 1. Try to parse Xactimate header from the ORIGINAL text (before stripping)
+  const xactHeader = parseXactimateHeader(t);
+  const xactCarrier = parseXactimateCarrier(t);
 
-  // Insured name — line-by-line to avoid over-capture
-  const insuredRaw = extractName(t);
-  let firstName = '', lastName = '';
-  if (insuredRaw) {
-    const parts = insuredRaw.trim().split(/\s+/);
-    firstName = parts[0] || '';
-    lastName = parts.slice(1).join(' ') || '';
+  // 2. Strip the sample section for all remaining field extraction
+  const cleaned = removeSampleSection(t);
+  const flat = cleaned.replace(/\n+/g, ' ');
+
+  // ── Claim number ──────────────────────────────────────────────────────────
+  let claimNumber = xactHeader?.claimNumber || null;
+  if (!claimNumber) {
+    // Try labeled patterns, skipping placeholder
+    const allClaims = extractAllMatches(flat, /claim\s*(?:number|#|no\.?)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{4,30})/i);
+    claimNumber = allClaims.find(c => c !== SAMPLE_CLAIM_NUMBER) || null;
+  }
+  if (!claimNumber) {
+    claimNumber = extractField(flat, [
+      /file\s*(?:number|#|no\.?)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-]{4,24})/i,
+      /reference\s*(?:number|#|no\.?)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-]{4,24})/i,
+    ]);
   }
 
-  // Email
+  // ── Insured name ──────────────────────────────────────────────────────────
+  let firstName = '', lastName = '';
+  if (xactHeader) {
+    firstName = xactHeader.firstName;
+    lastName  = xactHeader.lastName;
+  } else {
+    const nameRaw = extractNameFromLabels(cleaned);
+    if (nameRaw) {
+      const parts = nameRaw.trim().split(/\s+/);
+      firstName = parts[0] || '';
+      lastName  = parts.slice(1).join(' ') || '';
+    }
+  }
+
+  // ── Email ─────────────────────────────────────────────────────────────────
   const emailMatch = flat.match(/\b([a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})\b/);
   const email = emailMatch ? emailMatch[1] : null;
 
-  // Phone — prefer labeled, fall back to first bare number
+  // ── Phone ─────────────────────────────────────────────────────────────────
   const phone = extractField(flat, [
     /(?:phone|tel|telephone|cell|mobile|home|contact)\s*(?:number|#)?\s*[:\-]?\s*(\(?\d{3}\)?[\s.\-]\d{3}[\s.\-]\d{4})/i,
     /(\(?\d{3}\)?[\s.\-]\d{3}[\s.\-]\d{4})/,
   ]);
 
-  // Date of Loss
+  // ── Date of Loss ──────────────────────────────────────────────────────────
   const dolRaw = extractField(flat, [
     /date\s+of\s+loss\s*[:\-]?\s*(\w+\.?\s+\d{1,2},?\s+\d{4})/i,
     /date\s+of\s+loss\s*[:\-]?\s*(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})/i,
     /d\.?o\.?l\.?\s*[:\-]?\s*(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})/i,
-    /loss\s+date\s*[:\-]?\s*(\w+\.?\s+\d{1,2},?\s+\d{4})/i,
     /loss\s+date\s*[:\-]?\s*(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})/i,
     /date\s+of\s+incident\s*[:\-]?\s*(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})/i,
   ]);
   const lossDate = normalizeDate(dolRaw);
 
-  // Address — line-by-line for full address capture
-  const addressRaw = extractAddress(t);
+  // ── Address ───────────────────────────────────────────────────────────────
+  const addressRaw = extractAddress(cleaned);
   let streetAddress = '', city = '', state = 'TX', zip = '';
   if (addressRaw) {
-    // Try "123 Main St, City, ST 12345"
-    const parts = addressRaw.match(/^(.*?),\s*([A-Za-z][A-Za-z\s]{1,30}?),?\s*([A-Z]{2})\s+(\d{5}(?:-\d{4})?)/);
+    const parts = addressRaw.match(/^(.*?),\s*([A-Za-z][A-Za-z\s]{1,30}?)\s+([A-Z]{2})\s+(\d{5}(?:-\d{4})?)/);
     if (parts) {
       streetAddress = parts[1].trim();
-      city = parts[2].trim();
-      state = parts[3].trim();
-      zip = parts[4].trim();
+      city          = parts[2].trim();
+      state         = parts[3].trim();
+      zip           = parts[4].trim();
     } else {
-      // Try to at least split street from city/state/zip
       const stateZip = addressRaw.match(/([A-Z]{2})\s+(\d{5})/);
-      const commaIdx = addressRaw.lastIndexOf(',');
-      if (stateZip && commaIdx > 0) {
-        streetAddress = addressRaw.substring(0, commaIdx).trim();
+      if (stateZip) {
         state = stateZip[1];
-        zip = stateZip[2];
-        const cityMatch = addressRaw.substring(commaIdx + 1).match(/([A-Za-z\s]+)[,\s]+[A-Z]{2}/);
-        if (cityMatch) city = cityMatch[1].trim();
+        zip   = stateZip[2];
+        const commaIdx = addressRaw.lastIndexOf(',');
+        streetAddress = commaIdx > 0 ? addressRaw.substring(0, commaIdx).trim() : addressRaw.replace(/,?\s*[A-Z]{2}\s+\d{5}.*/, '').trim();
+        const cityMatch = addressRaw.match(/([A-Za-z][A-Za-z\s]{1,25})\s+[A-Z]{2}\s+\d{5}/);
+        if (cityMatch) city = cityMatch[1].trim().replace(/^,\s*/, '');
       } else {
         streetAddress = addressRaw;
-        const zipMatch = addressRaw.match(/(\d{5})(?:-\d{4})?/);
-        if (zipMatch) zip = zipMatch[1];
-        const stateMatch = addressRaw.match(/\b([A-Z]{2})\s+\d{5}/);
-        if (stateMatch) state = stateMatch[1];
       }
     }
   }
 
-  // Policy number
-  const policyNumber = extractField(flat, [
-    /policy\s*(?:number|#|no\.?)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{4,30})/i,
-  ]);
+  // ── Policy number ─────────────────────────────────────────────────────────
+  const allPolicies = extractAllMatches(flat, /policy\s*(?:number|#|no\.?)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{4,30})/i);
+  const policyNumber = allPolicies.find(p => p !== SAMPLE_POLICY_NUMBER) || null;
 
-  // Carrier — line-by-line
-  const carrier = extractCarrier(t);
+  // ── Insurance company ─────────────────────────────────────────────────────
+  const carrier = xactCarrier || extractCarrierFromLabels(cleaned);
 
   return {
-    claim_number: claimNumber,
-    first_name: firstName,
-    last_name: lastName,
+    claim_number:      claimNumber,
+    first_name:        firstName,
+    last_name:         lastName,
     email,
     phone,
-    loss_date: lossDate,
-    address: streetAddress,
+    loss_date:         lossDate,
+    address:           streetAddress,
     city,
     state,
     zip,
-    policy_number: policyNumber,
+    policy_number:     policyNumber,
     insurance_company: carrier,
   };
 }
@@ -231,13 +383,14 @@ router.post('/parse-carrier-doc', upload.single('document'), async (req, res) =>
       });
     }
 
-    // Log raw text to help diagnose extraction issues
-    console.log('--- CARRIER DOC RAW TEXT (first 2000 chars) ---');
-    console.log(text.substring(0, 2000));
+    // Log raw text for diagnosis
+    console.log('--- CARRIER DOC RAW TEXT (first 4000 chars) ---');
+    console.log(text.substring(0, 4000));
     console.log('--- END RAW TEXT ---');
 
     const extracted = parseCarrierDocument(text);
     console.log('--- EXTRACTED FIELDS ---', JSON.stringify(extracted, null, 2));
+
     res.json({ success: true, extracted });
   } catch (error) {
     console.error('Document parsing error:', error);
