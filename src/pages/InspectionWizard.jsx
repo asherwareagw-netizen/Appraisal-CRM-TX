@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import SmartScopeBuilder from '../components/SmartScopeBuilder';
 
 function InspectionWizard() {
   const { inspectionId } = useParams();
@@ -68,7 +67,6 @@ function InspectionWizard() {
     { name: 'Miscellaneous', key: 'miscellaneous' },
     { name: 'Hazards/Access', key: 'hazards' },
     { name: 'Final Notes', key: 'finalNotes' },
-    { name: 'Scope Items', key: 'scopeItems' },
     { name: 'Review', key: 'review' }
   ];
 
@@ -353,8 +351,7 @@ function InspectionWizard() {
         {currentStep === 11 && <MiscellaneousStep data={formData.miscellaneous} updateData={(key, value) => updateFormData('miscellaneous', key, value)} />}
         {currentStep === 12 && <HazardsStep data={formData.hazards} updateData={(key, value) => updateFormData('hazards', key, value)} />}
         {currentStep === 13 && <FinalNotesStep data={formData.finalNotes} updateData={(key, value) => updateFormData('finalNotes', key, value)} />}
-        {currentStep === 14 && <SmartScopeBuilder inspectionData={formData} scopeItems={formData.scopeItems} onChange={(items) => setFormData(prev => ({ ...prev, scopeItems: items }))} />}
-        {currentStep === 15 && <ReviewStep formData={formData} setCurrentStep={setCurrentStep} steps={steps} />}
+        {currentStep === 14 && <ReviewStep formData={formData} setCurrentStep={setCurrentStep} steps={steps} />}
 
         {/* Navigation Buttons */}
         <div style={{ 

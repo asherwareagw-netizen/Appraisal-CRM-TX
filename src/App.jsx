@@ -8,6 +8,7 @@ import Clients from './pages/Clients';
 import Inspections from './pages/Inspections';
 import InspectionForm from './pages/InspectionForm';
 import InspectionWizard from './pages/InspectionWizard';
+import NewInspectionWizard from './pages/NewInspectionWizard';
 import InspectionSummary from './pages/InspectionSummary';
 import SignaturePage from './pages/SignaturePage';
 import CarrierManagement from './pages/CarrierManagement';
@@ -190,7 +191,8 @@ function App() {
               <Route path="/clients" element={<ProtectedRoute><Clients /></ProtectedRoute>} />
               <Route path="/inspections" element={<ProtectedRoute><Inspections /></ProtectedRoute>} />
               <Route path="/inspections/:id/form" element={<ProtectedRoute><InspectionForm /></ProtectedRoute>} />
-              <Route path="/inspections/:inspectionId/wizard" element={<ProtectedRoute><InspectionWizard /></ProtectedRoute>} />
+              <Route path="/inspections/:inspectionId/wizard" element={<ProtectedRoute><NewInspectionWizard /></ProtectedRoute>} />
+              <Route path="/inspections/:inspectionId/wizard-legacy" element={<ProtectedRoute><InspectionWizard /></ProtectedRoute>} />
               <Route path="/inspections/:inspectionId/summary" element={<ProtectedRoute><InspectionSummary /></ProtectedRoute>} />
               <Route path="/carriers" element={<ProtectedRoute><CarrierManagement /></ProtectedRoute>} />
               <Route path="/calendar" element={<ProtectedRoute><CalendarManagement /></ProtectedRoute>} />

@@ -5,6 +5,7 @@ import { requireAuth, requireOrganization, loadAppraisalForUser } from '../middl
 import { generateInspectionDocument } from '../services/inspectionDocGenerator.js';
 import { generateEstimateFromInspection } from '../services/estimateGenerator.js';
 import { generateAutoScopeItems, upsertAutoScopeItems } from '../services/autoScopeGenerator.js';
+import { generateScopeFromDamages, upsertScopeItems } from '../services/newAutoScopeGenerator.js';
 
 const router = express.Router();
 
@@ -328,13 +329,21 @@ router.post('/:id/finalize', async (req, res) => {
     }
     
     try {
-      // Auto-generate scope items from inspection questionnaire answers
-      const inspectionData = inspection.rows[0].inspection_data || {};
-      const autoScopeItems = await generateAutoScopeItems(id, inspectionData, client);
+      // Try new damage-based scope generation first
+      const newScopeItems = await generateScopeFromDamages(id, client);
       
-      if (autoScopeItems.length > 0) {
-        await upsertAutoScopeItems(id, autoScopeItems, client);
-        console.log(`Auto-generated ${autoScopeItems.length} scope items from inspection questionnaire`);
+      if (newScopeItems.length > 0) {
+        await upsertScopeItems(id, newScopeItems, client);
+        console.log(`Auto-generated ${newScopeItems.length} scope items from inspection damages`);
+      } else {
+        // Fall back to legacy questionnaire-based generation
+        const inspectionData = inspection.rows[0].inspection_data || {};
+        const autoScopeItems = await generateAutoScopeItems(id, inspectionData, client);
+        
+        if (autoScopeItems.length > 0) {
+          await upsertAutoScopeItems(id, autoScopeItems, client);
+          console.log(`Auto-generated ${autoScopeItems.length} scope items from inspection questionnaire (legacy)`);
+        }
       }
       
       // Generate inspection document (pass client to participate in transaction)

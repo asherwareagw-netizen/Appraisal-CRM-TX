@@ -25,16 +25,12 @@ export async function generateEstimateFromInspection(inspectionId, userId, clien
     const scopeItemsResult = await client.query(
       `SELECT 
          si.*,
-         pl.cat,
-         pl.sel,
-         pl.description,
-         pl.unit,
          pl.unit_cost,
          pl.activity,
          pl.group_code,
          pl.group_description
        FROM scope_items si
-       LEFT JOIN xactimate_price_list pl ON si.price_list_item_id = pl.id
+       LEFT JOIN xactimate_price_list pl ON si.price_list_id = pl.id
        WHERE si.inspection_id = $1
        ORDER BY si.created_at`,
       [inspectionId]

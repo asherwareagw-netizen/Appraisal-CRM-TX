@@ -762,6 +762,71 @@ export async function initializeDatabase() {
       )
     `);
     
+    // New damage-centric inspection tables
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS damage_components (
+        id SERIAL PRIMARY KEY,
+        category VARCHAR(100) NOT NULL,
+        name VARCHAR(255) NOT NULL,
+        description TEXT,
+        quantity_unit VARCHAR(50),
+        quantity_label VARCHAR(100),
+        required_fields JSONB,
+        default_attributes JSONB,
+        is_active BOOLEAN DEFAULT TRUE,
+        sort_order INTEGER DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_damage_components_category ON damage_components(category, is_active)
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS inspection_damages (
+        id SERIAL PRIMARY KEY,
+        inspection_id INTEGER REFERENCES inspections(id) ON DELETE CASCADE,
+        component_id INTEGER REFERENCES damage_components(id),
+        category VARCHAR(100) NOT NULL,
+        component_name VARCHAR(255) NOT NULL,
+        quantity DECIMAL(10, 2),
+        quantity_unit VARCHAR(50),
+        attributes JSONB,
+        notes TEXT,
+        severity VARCHAR(50),
+        photo_refs JSONB,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_inspection_damages_inspection ON inspection_damages(inspection_id)
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_inspection_damages_component ON inspection_damages(component_id)
+    `);
+    
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS component_scope_rules (
+        id SERIAL PRIMARY KEY,
+        component_id INTEGER REFERENCES damage_components(id) ON DELETE CASCADE,
+        price_list_id INTEGER REFERENCES xactimate_price_list(id),
+        quantity_multiplier DECIMAL(10, 4) DEFAULT 1.0,
+        attribute_conditions JSONB,
+        notes_template TEXT,
+        sort_order INTEGER DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS idx_component_scope_rules_component ON component_scope_rules(component_id)
+    `);
+    
     await client.query('COMMIT');
     console.log('Database initialized successfully');
   } catch (error) {
@@ -773,4 +838,10 @@ export async function initializeDatabase() {
   }
 }
 
-initializeDatabase().catch(console.error);
+// Import seedDamageComponents function
+import { seedDamageComponents } from './seedDamageComponents.js';
+
+// Initialize database and seed damage components
+initializeDatabase()
+  .then(() => seedDamageComponents())
+  .catch(console.error);

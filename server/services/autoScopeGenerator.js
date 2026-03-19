@@ -37,15 +37,13 @@ export async function generateAutoScopeItems(inspectionId, inspectionData, clien
       if (result.rows.length > 0) {
         const priceListItem = result.rows[0];
         enrichedItems.push({
-          price_list_item_id: priceListItem.id,
+          price_list_id: priceListItem.id,
           cat: item.cat,
           sel: item.sel,
           description: item.description,
           unit: item.unit,
-          unit_cost: parseFloat(priceListItem.unit_cost),
           quantity: item.quantity,
-          notes: item.notes || '',
-          source: 'auto'
+          notes: item.notes || ''
         });
       }
     }
@@ -81,9 +79,9 @@ export async function upsertAutoScopeItems(inspectionId, autoScopeItems, client)
   for (const item of autoScopeItems) {
     await client.query(
       `INSERT INTO scope_items 
-       (inspection_id, price_list_item_id, quantity, notes, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, NOW(), NOW())`,
-      [inspectionId, item.price_list_item_id, item.quantity, item.notes]
+       (inspection_id, price_list_id, cat, sel, description, unit, quantity, notes, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+      [inspectionId, item.price_list_id, item.cat, item.sel, item.description, item.unit, item.quantity, item.notes]
     );
   }
 }
