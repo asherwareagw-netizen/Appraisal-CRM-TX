@@ -38,6 +38,7 @@ const upload = multer({
 router.post('/upload/:appraisal_id', upload.single('file'), async (req, res) => {
   try {
     const { appraisal_id } = req.params;
+    const { display_name, description } = req.body;
     
     if (!req.file) {
       return res.status(400).json({ error: 'No file uploaded' });
@@ -50,8 +51,8 @@ router.post('/upload/:appraisal_id', upload.single('file'), async (req, res) => 
 
     const result = await pool.query(`
       INSERT INTO appraisal_files 
-      (appraisal_id, file_name, original_name, file_path, file_size, mime_type, uploaded_by)
-      VALUES ($1, $2, $3, $4, $5, $6, $7)
+      (appraisal_id, file_name, original_name, file_path, file_size, mime_type, uploaded_by, display_name, description)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       RETURNING *
     `, [
       appraisal_id,
@@ -60,7 +61,9 @@ router.post('/upload/:appraisal_id', upload.single('file'), async (req, res) => 
       req.file.path,
       req.file.size,
       req.file.mimetype,
-      req.user.email
+      req.user.email,
+      display_name?.trim() || null,
+      description?.trim() || null
     ]);
 
     res.json({
@@ -116,6 +119,35 @@ router.get('/download/:file_id', async (req, res) => {
   } catch (error) {
     console.error('Error downloading file:', error);
     res.status(500).json({ error: 'Failed to download file' });
+  }
+});
+
+router.put('/:file_id', async (req, res) => {
+  try {
+    const { file_id } = req.params;
+    const { display_name, description } = req.body;
+
+    const check = await pool.query(`
+      SELECT f.id FROM appraisal_files f
+      JOIN appraisals a ON f.appraisal_id = a.id
+      WHERE f.id = $1 AND a.organization_id = $2
+    `, [file_id, req.user.organization_id]);
+
+    if (check.rows.length === 0) {
+      return res.status(404).json({ error: 'File not found' });
+    }
+
+    const result = await pool.query(`
+      UPDATE appraisal_files
+      SET display_name = $1, description = $2
+      WHERE id = $3
+      RETURNING *
+    `, [display_name?.trim() || null, description?.trim() || null, file_id]);
+
+    res.json({ success: true, file: result.rows[0] });
+  } catch (error) {
+    console.error('Error updating file:', error);
+    res.status(500).json({ error: 'Failed to update file' });
   }
 });
 

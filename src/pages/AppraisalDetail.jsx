@@ -29,6 +29,13 @@ function AppraisalDetail() {
   const [cursorPosition, setCursorPosition] = useState(0);
   const [uploadedFiles, setUploadedFiles] = useState([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [showUploadModal, setShowUploadModal] = useState(false);
+  const [pendingFile, setPendingFile] = useState(null);
+  const [uploadDisplayName, setUploadDisplayName] = useState('');
+  const [uploadDescription, setUploadDescription] = useState('');
+  const [editingFile, setEditingFile] = useState(null);
+  const [editDisplayName, setEditDisplayName] = useState('');
+  const [editDescription, setEditDescription] = useState('');
   const [accessList, setAccessList] = useState([]);
   const [teamMembers, setTeamMembers] = useState([]);
   const [shareMessage, setShareMessage] = useState('');
@@ -542,14 +549,24 @@ function AppraisalDetail() {
     });
   };
 
-  const handleFileUpload = async (e) => {
+  const handleFileSelect = (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    setPendingFile(file);
+    setUploadDisplayName(file.name.replace(/\.[^/.]+$/, ''));
+    setUploadDescription('');
+    setShowUploadModal(true);
+    e.target.value = '';
+  };
 
+  const handleUploadSubmit = async () => {
+    if (!pendingFile) return;
     try {
       setIsUploading(true);
       const formData = new FormData();
-      formData.append('file', file);
+      formData.append('file', pendingFile);
+      formData.append('display_name', uploadDisplayName.trim());
+      formData.append('description', uploadDescription.trim());
 
       const response = await fetch(`/api/files/upload/${id}`, {
         method: 'POST',
@@ -559,8 +576,10 @@ function AppraisalDetail() {
       if (response.ok) {
         const result = await response.json();
         setUploadedFiles([result.file, ...uploadedFiles]);
-        alert('File uploaded successfully!');
-        e.target.value = '';
+        setShowUploadModal(false);
+        setPendingFile(null);
+        setUploadDisplayName('');
+        setUploadDescription('');
       } else {
         alert('Failed to upload file');
       }
@@ -584,13 +603,40 @@ function AppraisalDetail() {
 
       if (response.ok) {
         setUploadedFiles(uploadedFiles.filter(f => f.id !== fileId));
-        alert('File deleted successfully!');
       } else {
         alert('Failed to delete file');
       }
     } catch (error) {
       console.error('Error deleting file:', error);
       alert('An error occurred while deleting file');
+    }
+  };
+
+  const handleFileEditOpen = (file) => {
+    setEditingFile(file);
+    setEditDisplayName(file.display_name || file.original_name || '');
+    setEditDescription(file.description || '');
+  };
+
+  const handleFileEditSubmit = async () => {
+    if (!editingFile) return;
+    try {
+      const response = await fetch(`/api/files/${editingFile.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ display_name: editDisplayName.trim(), description: editDescription.trim() })
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        setUploadedFiles(uploadedFiles.map(f => f.id === editingFile.id ? result.file : f));
+        setEditingFile(null);
+      } else {
+        alert('Failed to update file');
+      }
+    } catch (error) {
+      console.error('Error updating file:', error);
+      alert('An error occurred while updating file');
     }
   };
 
@@ -935,11 +981,11 @@ function AppraisalDetail() {
                   type="file"
                   id="file-upload"
                   style={{ display: 'none' }}
-                  onChange={handleFileUpload}
+                  onChange={handleFileSelect}
                   disabled={isUploading}
                 />
                 <label htmlFor="file-upload" className="btn btn-primary" style={{ cursor: isUploading ? 'not-allowed' : 'pointer', opacity: isUploading ? 0.6 : 1 }}>
-                  {isUploading ? 'Uploading...' : '📎 Upload File'}
+                  📎 Upload File
                 </label>
               </div>
             </div>
@@ -1044,7 +1090,8 @@ function AppraisalDetail() {
                   <table className="table">
                     <thead>
                       <tr>
-                        <th>File Name</th>
+                        <th>Name</th>
+                        <th>Description</th>
                         <th>Size</th>
                         <th>Uploaded</th>
                         <th>Actions</th>
@@ -1053,11 +1100,26 @@ function AppraisalDetail() {
                     <tbody>
                       {regularFiles.map(file => (
                         <tr key={file.id}>
-                          <td>{file.original_name}</td>
+                          <td>
+                            <div style={{ fontWeight: 500 }}>{file.display_name || file.original_name}</div>
+                            {file.display_name && (
+                              <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{file.original_name}</div>
+                            )}
+                          </td>
+                          <td style={{ maxWidth: '200px', color: file.description ? 'inherit' : 'var(--text-secondary)', fontSize: '14px' }}>
+                            {file.description || '—'}
+                          </td>
                           <td>{file.file_size ? `${(file.file_size / 1024).toFixed(1)} KB` : 'N/A'}</td>
                           <td>{new Date(file.created_at).toLocaleDateString()}</td>
                           <td>
                             <div style={{ display: 'flex', gap: '8px' }}>
+                              <button
+                                onClick={() => handleFileEditOpen(file)}
+                                className="btn btn-secondary"
+                                style={{ padding: '4px 12px', fontSize: '14px' }}
+                              >
+                                Edit
+                              </button>
                               <a
                                 href={`/api/files/download/${file.id}`}
                                 className="btn btn-secondary"
@@ -1581,6 +1643,114 @@ function AppraisalDetail() {
               Upload a carrier PDF to automatically extract claim number, insured name, address, phone, email, and date of loss. Review the fields, then click <strong>Apply to File</strong>.
             </p>
             <CarrierDocUploader onApply={applyCarrierDoc} />
+          </div>
+        </div>
+      )}
+
+      {showUploadModal && (
+        <div className="modal-overlay" onClick={() => { setShowUploadModal(false); setPendingFile(null); }}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '480px' }}>
+            <div className="modal-header">
+              <h2 className="modal-title">Upload File</h2>
+              <button
+                onClick={() => { setShowUploadModal(false); setPendingFile(null); }}
+                style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer' }}
+              >×</button>
+            </div>
+            <div style={{ padding: '0 0 20px' }}>
+              <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '20px' }}>
+                File: <strong>{pendingFile?.name}</strong> ({pendingFile ? `${(pendingFile.size / 1024).toFixed(1)} KB` : ''})
+              </p>
+              <div className="form-group" style={{ marginBottom: '16px' }}>
+                <label className="form-label">Name</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  value={uploadDisplayName}
+                  onChange={(e) => setUploadDisplayName(e.target.value)}
+                  placeholder="Enter a name for this file"
+                />
+              </div>
+              <div className="form-group" style={{ marginBottom: '24px' }}>
+                <label className="form-label">Description <span style={{ color: 'var(--text-secondary)', fontWeight: 400 }}>(optional)</span></label>
+                <textarea
+                  className="form-control"
+                  rows={3}
+                  value={uploadDescription}
+                  onChange={(e) => setUploadDescription(e.target.value)}
+                  placeholder="What is this file? (e.g. Adjuster estimate, photos, scope of loss...)"
+                />
+              </div>
+              <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
+                <button
+                  onClick={() => { setShowUploadModal(false); setPendingFile(null); }}
+                  className="btn btn-secondary"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleUploadSubmit}
+                  className="btn btn-primary"
+                  disabled={isUploading || !uploadDisplayName.trim()}
+                >
+                  {isUploading ? 'Uploading...' : 'Upload'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {editingFile && (
+        <div className="modal-overlay" onClick={() => setEditingFile(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '480px' }}>
+            <div className="modal-header">
+              <h2 className="modal-title">Edit File Info</h2>
+              <button
+                onClick={() => setEditingFile(null)}
+                style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer' }}
+              >×</button>
+            </div>
+            <div style={{ padding: '0 0 20px' }}>
+              <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '20px' }}>
+                Original filename: <strong>{editingFile.original_name}</strong>
+              </p>
+              <div className="form-group" style={{ marginBottom: '16px' }}>
+                <label className="form-label">Name</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  value={editDisplayName}
+                  onChange={(e) => setEditDisplayName(e.target.value)}
+                  placeholder="Display name for this file"
+                />
+              </div>
+              <div className="form-group" style={{ marginBottom: '24px' }}>
+                <label className="form-label">Description <span style={{ color: 'var(--text-secondary)', fontWeight: 400 }}>(optional)</span></label>
+                <textarea
+                  className="form-control"
+                  rows={3}
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  placeholder="What is this file?"
+                />
+              </div>
+              <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
+                <button
+                  onClick={() => setEditingFile(null)}
+                  className="btn btn-secondary"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleFileEditSubmit}
+                  className="btn btn-primary"
+                  disabled={!editDisplayName.trim()}
+                >
+                  Save
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
