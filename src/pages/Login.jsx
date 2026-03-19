@@ -15,6 +15,12 @@ function Login() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    if (!formData.email || !formData.password) {
+      setError('Please enter your email and password');
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -57,7 +63,7 @@ function Login() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           <div className="form-group">
             <label className="form-label">Email</label>
             <input
@@ -65,7 +71,8 @@ function Login() {
               className="form-input"
               value={formData.email}
               onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              required
+              placeholder="you@example.com"
+              autoComplete="email"
               disabled={loading}
             />
           </div>
@@ -77,7 +84,8 @@ function Login() {
               className="form-input"
               value={formData.password}
               onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-              required
+              placeholder="••••••••"
+              autoComplete="current-password"
               disabled={loading}
             />
           </div>

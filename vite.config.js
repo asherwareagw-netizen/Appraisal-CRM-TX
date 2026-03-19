@@ -6,11 +6,12 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 5000,
-    allowedHosts: ['.replit.dev', '.replit.app'],
-    hmr: {
+    allowedHosts: ['.replit.dev', '.replit.app', 'all'],
+    hmr: process.env.REPLIT_DEV_DOMAIN ? {
       host: process.env.REPLIT_DEV_DOMAIN,
-      port: 5000
-    },
+      protocol: 'wss',
+      clientPort: 443
+    } : true,
     proxy: {
       '/api': {
         target: 'http://localhost:3000',
