@@ -231,7 +231,13 @@ router.post('/parse-carrier-doc', upload.single('document'), async (req, res) =>
       });
     }
 
+    // Log raw text to help diagnose extraction issues
+    console.log('--- CARRIER DOC RAW TEXT (first 2000 chars) ---');
+    console.log(text.substring(0, 2000));
+    console.log('--- END RAW TEXT ---');
+
     const extracted = parseCarrierDocument(text);
+    console.log('--- EXTRACTED FIELDS ---', JSON.stringify(extracted, null, 2));
     res.json({ success: true, extracted });
   } catch (error) {
     console.error('Document parsing error:', error);
