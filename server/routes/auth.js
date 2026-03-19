@@ -7,6 +7,15 @@ import { createUser, createOrganization, verifyPassword, createSession, deleteSe
 
 const router = express.Router();
 
+// In Replit's HTTPS environment, cookies need SameSite=None; Secure to work inside iframes
+const cookieOptions = {
+  httpOnly: true,
+  secure: !!(process.env.REPLIT_DEV_DOMAIN || process.env.NODE_ENV === 'production'),
+  sameSite: (process.env.REPLIT_DEV_DOMAIN || process.env.NODE_ENV === 'production') ? 'none' : 'lax',
+  maxAge: 30 * 24 * 60 * 60 * 1000,
+  path: '/'
+};
+
 router.post('/signup', async (req, res) => {
   try {
     const { email, password, firstName, lastName, organizationName } = req.body;
@@ -26,12 +35,7 @@ router.post('/signup', async (req, res) => {
 
     const session = await createSession(user.id);
 
-    res.cookie('session_token', session.sessionToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 30 * 24 * 60 * 60 * 1000
-    });
+    res.cookie('session_token', session.sessionToken, cookieOptions);
 
     res.json({
       user: {
@@ -72,12 +76,7 @@ router.post('/login', async (req, res) => {
 
     const session = await createSession(user.id);
 
-    res.cookie('session_token', session.sessionToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 30 * 24 * 60 * 60 * 1000
-    });
+    res.cookie('session_token', session.sessionToken, cookieOptions);
 
     res.json({
       user: {
@@ -229,12 +228,7 @@ router.post('/complete-invite', async (req, res) => {
     
     const session = await createSession(user.id);
     
-    res.cookie('session_token', session.sessionToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 30 * 24 * 60 * 60 * 1000
-    });
+    res.cookie('session_token', session.sessionToken, cookieOptions);
     
     res.json({
       user: {
