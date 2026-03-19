@@ -316,21 +316,37 @@ function parseCarrierDocument(rawText) {
   const addressRaw = extractAddress(cleaned);
   let streetAddress = '', city = '', state = 'TX', zip = '';
   if (addressRaw) {
-    const parts = addressRaw.match(/^(.*?),\s*([A-Za-z][A-Za-z\s]{1,30}?)\s+([A-Z]{2})\s+(\d{5}(?:-\d{4})?)/);
+    // Normalize: handle both "CITY, ST 12345" and "CITY ST 12345" after the street
+    // Try the most complete pattern first: STREET, CITY[,] ST 12345
+    const parts = addressRaw.match(/^(.+?),\s*([A-Za-z][A-Za-z\s]{1,30?}?),?\s+([A-Z]{2})\s+(\d{5}(?:-\d{4})?)\s*$/);
     if (parts) {
       streetAddress = parts[1].trim();
       city          = parts[2].trim();
       state         = parts[3].trim();
       zip           = parts[4].trim();
     } else {
-      const stateZip = addressRaw.match(/([A-Z]{2})\s+(\d{5})/);
+      // Fallback: extract state+zip first, then work backwards
+      const stateZip = addressRaw.match(/\b([A-Z]{2})\s+(\d{5}(?:-\d{4})?)\s*$/);
       if (stateZip) {
         state = stateZip[1];
         zip   = stateZip[2];
-        const commaIdx = addressRaw.lastIndexOf(',');
-        streetAddress = commaIdx > 0 ? addressRaw.substring(0, commaIdx).trim() : addressRaw.replace(/,?\s*[A-Z]{2}\s+\d{5}.*/, '').trim();
-        const cityMatch = addressRaw.match(/([A-Za-z][A-Za-z\s]{1,25})\s+[A-Z]{2}\s+\d{5}/);
-        if (cityMatch) city = cityMatch[1].trim().replace(/^,\s*/, '');
+        // Everything before "STATE ZIP" is "STREET, CITY" or "STREET CITY"
+        const beforeStateZip = addressRaw.substring(0, addressRaw.lastIndexOf(stateZip[0])).trim().replace(/,\s*$/, '');
+        const commaIdx = beforeStateZip.indexOf(',');
+        if (commaIdx > 0) {
+          streetAddress = beforeStateZip.substring(0, commaIdx).trim();
+          city          = beforeStateZip.substring(commaIdx + 1).trim();
+        } else {
+          // No comma — try splitting at last space-sequence boundary before city word
+          // Assume last "word group" is the city (e.g. "2600 GREENWOOD CT BEDFORD" → street=2600 GREENWOOD CT, city=BEDFORD)
+          const lastSpace = beforeStateZip.lastIndexOf(' ');
+          if (lastSpace > 0) {
+            streetAddress = beforeStateZip.substring(0, lastSpace).trim();
+            city          = beforeStateZip.substring(lastSpace + 1).trim();
+          } else {
+            streetAddress = beforeStateZip;
+          }
+        }
       } else {
         streetAddress = addressRaw;
       }
