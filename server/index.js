@@ -23,6 +23,7 @@ import notificationsRoutes from './routes/notifications.js';
 import inspectionScopesRoutes from './routes/inspectionScopes.js';
 import priceListRoutes from './routes/priceList.js';
 import inspectionDamagesRoutes from './routes/inspectionDamages.js';
+import documentParserRoutes from './routes/documentParser.js';
 
 dotenv.config();
 
@@ -62,6 +63,7 @@ app.use('/api/notifications', notificationsRoutes);
 app.use('/api/inspection-scopes', inspectionScopesRoutes);
 app.use('/api', priceListRoutes);
 app.use('/api/inspection-damages', inspectionDamagesRoutes);
+app.use('/api', documentParserRoutes);
 
 app.use((req, res, next) => {
   if (!req.path.startsWith('/api')) {

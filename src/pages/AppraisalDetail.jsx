@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import CarrierDocUploader from '../components/CarrierDocUploader';
 
 function AppraisalDetail() {
   const { id } = useParams();
@@ -31,6 +32,8 @@ function AppraisalDetail() {
   const [accessList, setAccessList] = useState([]);
   const [teamMembers, setTeamMembers] = useState([]);
   const [shareMessage, setShareMessage] = useState('');
+  const [showDocParseModal, setShowDocParseModal] = useState(false);
+  const [docApplyStatus, setDocApplyStatus] = useState('');
 
   useEffect(() => {
     fetchAppraisalDetails();
@@ -379,6 +382,63 @@ function AppraisalDetail() {
     return status?.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ') || 'Unknown';
   };
 
+  const applyCarrierDoc = async (extracted) => {
+    setDocApplyStatus('');
+    try {
+      const clientPayload = {};
+      if (extracted.first_name) clientPayload.first_name = extracted.first_name;
+      if (extracted.last_name) clientPayload.last_name = extracted.last_name;
+      if (extracted.email) clientPayload.email = extracted.email;
+      if (extracted.phone) clientPayload.phone = extracted.phone;
+      if (extracted.address) clientPayload.address = extracted.address;
+      if (extracted.city) clientPayload.city = extracted.city;
+      if (extracted.state) clientPayload.state = extracted.state;
+      if (extracted.zip) clientPayload.zip_code = extracted.zip;
+      if (extracted.claim_number) clientPayload.claim_number = extracted.claim_number;
+      if (extracted.policy_number) clientPayload.policy_number = extracted.policy_number;
+      if (extracted.insurance_company) clientPayload.insurance_company = extracted.insurance_company;
+
+      const appraisalPayload = {};
+      if (extracted.loss_date) appraisalPayload.loss_date = extracted.loss_date;
+      if (extracted.address && !appraisal.property_address) appraisalPayload.property_address = extracted.address;
+      if (extracted.city && !appraisal.property_city) appraisalPayload.property_city = extracted.city;
+      if (extracted.state && !appraisal.property_state) appraisalPayload.property_state = extracted.state;
+      if (extracted.zip && !appraisal.property_zip) appraisalPayload.property_zip = extracted.zip;
+
+      const promises = [];
+
+      if (Object.keys(clientPayload).length > 0 && appraisal.client_id) {
+        promises.push(
+          fetch(`/api/clients/${appraisal.client_id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify(clientPayload)
+          })
+        );
+      }
+
+      if (Object.keys(appraisalPayload).length > 0) {
+        promises.push(
+          fetch(`/api/appraisals/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify(appraisalPayload)
+          })
+        );
+      }
+
+      await Promise.all(promises);
+      setDocApplyStatus('success');
+      setShowDocParseModal(false);
+      fetchAppraisalDetails();
+    } catch (err) {
+      console.error('Error applying carrier doc:', err);
+      setDocApplyStatus('error');
+    }
+  };
+
   const fetchAvailableSlots = async () => {
     try {
       const today = new Date();
@@ -580,7 +640,21 @@ function AppraisalDetail() {
 
       <div className="grid-2" style={{ marginBottom: '24px' }}>
         <div className="card">
-          <h3 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '16px' }}>Client Information</h3>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+            <h3 style={{ fontSize: '16px', fontWeight: 600, margin: 0 }}>Client Information</h3>
+            <button
+              className="btn btn-secondary"
+              style={{ fontSize: '12px', padding: '5px 12px' }}
+              onClick={() => { setShowDocParseModal(true); setDocApplyStatus(''); }}
+            >
+              📄 Upload Carrier Doc
+            </button>
+          </div>
+          {docApplyStatus === 'success' && (
+            <div style={{ background: '#f0fdf4', border: '1px solid #86efac', borderRadius: '6px', padding: '8px 12px', marginBottom: '12px', fontSize: '13px', color: '#166534' }}>
+              ✅ File updated from carrier document.
+            </div>
+          )}
           <div style={{ lineHeight: '1.8' }}>
             <p><strong>Name:</strong> {appraisal.first_name} {appraisal.last_name}</p>
             <p><strong>Email:</strong> {appraisal.client_email}</p>
@@ -1487,6 +1561,26 @@ function AppraisalDetail() {
                 <button type="button" className="btn btn-primary" onClick={handleCarrierSubmit}>Submit to Carrier</button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {showDocParseModal && (
+        <div className="modal-overlay" onClick={() => setShowDocParseModal(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '560px' }}>
+            <div className="modal-header">
+              <h2 className="modal-title">Upload Carrier Document</h2>
+              <button
+                onClick={() => setShowDocParseModal(false)}
+                style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer' }}
+              >
+                ×
+              </button>
+            </div>
+            <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '20px' }}>
+              Upload a carrier PDF to automatically extract claim number, insured name, address, phone, email, and date of loss. Review the fields, then click <strong>Apply to File</strong>.
+            </p>
+            <CarrierDocUploader onApply={applyCarrierDoc} />
           </div>
         </div>
       )}

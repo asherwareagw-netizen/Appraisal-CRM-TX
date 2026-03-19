@@ -80,6 +80,15 @@ This is the core automation feature:
 
 **Roof estimate mapping** is also handled by `server/config/roofEstimateMapping.js` which maps shingle types/configurations to specific Xactimate Cat+Sel codes.
 
+### Carrier Document Parser
+- `server/routes/documentParser.js` — POST `/api/parse-carrier-doc`
+- Accepts PDF or text file uploads (up to 25MB via multer memory storage)
+- Uses `pdf-parse` (CommonJS-compatible via `createRequire`) to extract raw text from PDFs
+- Regex-based extraction of: claim number, insured name, email, phone, address (with city/state/zip split), date of loss, policy number, insurance company
+- Frontend component: `src/components/CarrierDocUploader.jsx` — drag-and-drop upload, shows extracted fields in an editable form, "Apply to File" callback
+- Integrated into **New Appraisal modal** (`Appraisals.jsx`): optional doc upload at top auto-fills client + appraisal form; supports "New Client" (inline creation) or "Existing Client" toggle
+- Integrated into **Appraisal Detail** (`AppraisalDetail.jsx`): "Upload Carrier Doc" button in Client Information card opens modal; parsed data applied to both client and appraisal records via PUT calls
+
 ### PDF Generation
 - `pdfkit` generates demand letters server-side in `server/routes/documents.js`
 - `docxtemplater` + `pizzip` used for inspection document generation in `server/services/inspectionDocGenerator.js`

@@ -1,23 +1,32 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import CarrierDocUploader from '../components/CarrierDocUploader';
 
 function Appraisals() {
+  const navigate = useNavigate();
   const [appraisals, setAppraisals] = useState([]);
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editingAppraisal, setEditingAppraisal] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [formData, setFormData] = useState({
+  const [clientMode, setClientMode] = useState('new');
+  const [showDocUploader, setShowDocUploader] = useState(false);
+
+  const emptyClient = {
+    first_name: '', last_name: '', email: '', phone: '',
+    address: '', city: '', state: 'TX', zip_code: '',
+    claim_number: '', policy_number: '', insurance_company: ''
+  };
+
+  const emptyAppraisal = {
     client_id: '',
-    property_address: '',
-    property_city: '',
-    property_state: 'TX',
-    property_zip: '',
-    loss_date: '',
-    loss_type: '',
-    notes: ''
-  });
+    property_address: '', property_city: '', property_state: 'TX', property_zip: '',
+    loss_date: '', loss_type: '', notes: ''
+  };
+
+  const [clientForm, setClientForm] = useState(emptyClient);
+  const [appraisalForm, setAppraisalForm] = useState(emptyAppraisal);
 
   useEffect(() => {
     fetchData();
@@ -26,15 +35,11 @@ function Appraisals() {
   const fetchData = async () => {
     try {
       const [appraisalsRes, clientsRes] = await Promise.all([
-        fetch('/api/appraisals'),
-        fetch('/api/clients')
+        fetch('/api/appraisals', { credentials: 'include' }),
+        fetch('/api/clients', { credentials: 'include' })
       ]);
-      
-      const appraisalsData = await appraisalsRes.json();
-      const clientsData = await clientsRes.json();
-      
-      setAppraisals(appraisalsData);
-      setClients(clientsData);
+      setAppraisals(await appraisalsRes.json());
+      setClients(await clientsRes.json());
       setLoading(false);
     } catch (error) {
       console.error('Error fetching data:', error);
@@ -44,45 +49,105 @@ function Appraisals() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
+
     try {
-      const url = editingAppraisal ? `/api/appraisals/${editingAppraisal.id}` : '/api/appraisals';
-      const method = editingAppraisal ? 'PUT' : 'POST';
-      
-      const response = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
-      });
-      
-      if (response.ok) {
-        alert(editingAppraisal ? 'Appraisal updated successfully' : 'Appraisal created successfully');
-        setShowModal(false);
-        setEditingAppraisal(null);
-        setFormData({
-          client_id: '',
-          property_address: '',
-          property_city: '',
-          property_state: 'TX',
-          property_zip: '',
-          loss_date: '',
-          loss_type: '',
-          notes: ''
+      if (editingAppraisal) {
+        const res = await fetch(`/api/appraisals/${editingAppraisal.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(appraisalForm)
         });
+        if (!res.ok) {
+          const err = await res.json();
+          alert('Failed to save: ' + (err.error || 'Unknown error'));
+          return;
+        }
+        handleCloseModal();
         fetchData();
-      } else {
-        const errorData = await response.json();
-        alert(`Failed to save appraisal: ${errorData.error || 'Unknown error'}`);
+        return;
       }
+
+      let clientId = appraisalForm.client_id;
+
+      if (clientMode === 'new') {
+        const clientRes = await fetch('/api/clients', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(clientForm)
+        });
+        if (!clientRes.ok) {
+          const err = await clientRes.json();
+          alert('Failed to create client: ' + (err.error || 'Unknown error'));
+          return;
+        }
+        const newClient = await clientRes.json();
+        clientId = newClient.id;
+      }
+
+      const addr = clientMode === 'new'
+        ? { property_address: clientForm.address, property_city: clientForm.city, property_state: clientForm.state, property_zip: clientForm.zip_code }
+        : {};
+
+      const appraisalPayload = {
+        ...appraisalForm,
+        client_id: clientId,
+        ...(clientMode === 'new' && !appraisalForm.property_address ? addr : {})
+      };
+
+      const appraisalRes = await fetch('/api/appraisals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(appraisalPayload)
+      });
+
+      if (!appraisalRes.ok) {
+        const err = await appraisalRes.json();
+        alert('Failed to create appraisal: ' + (err.error || 'Unknown error'));
+        return;
+      }
+
+      const newAppraisal = await appraisalRes.json();
+      handleCloseModal();
+      navigate(`/appraisals/${newAppraisal.id}`);
     } catch (error) {
-      console.error('Error saving appraisal:', error);
-      alert('An error occurred while saving the appraisal');
+      console.error('Error saving:', error);
+      alert('An error occurred. Please try again.');
     }
+  };
+
+  const handleDocParsed = (extracted) => {
+    setClientForm(prev => ({
+      ...prev,
+      first_name: extracted.first_name || prev.first_name,
+      last_name: extracted.last_name || prev.last_name,
+      email: extracted.email || prev.email,
+      phone: extracted.phone || prev.phone,
+      address: extracted.address || prev.address,
+      city: extracted.city || prev.city,
+      state: extracted.state || prev.state,
+      zip_code: extracted.zip || prev.zip_code,
+      claim_number: extracted.claim_number || prev.claim_number,
+      policy_number: extracted.policy_number || prev.policy_number,
+      insurance_company: extracted.insurance_company || prev.insurance_company,
+    }));
+    setAppraisalForm(prev => ({
+      ...prev,
+      loss_date: extracted.loss_date || prev.loss_date,
+      property_address: extracted.address || prev.property_address,
+      property_city: extracted.city || prev.property_city,
+      property_state: extracted.state || prev.property_state,
+      property_zip: extracted.zip || prev.property_zip,
+    }));
+    setShowDocUploader(false);
+    setClientMode('new');
   };
 
   const handleEdit = (appraisal) => {
     setEditingAppraisal(appraisal);
-    setFormData({
+    setAppraisalForm({
       client_id: appraisal.client_id || '',
       property_address: appraisal.property_address || '',
       property_city: appraisal.property_city || '',
@@ -98,56 +163,41 @@ function Appraisals() {
   const handleCloseModal = () => {
     setShowModal(false);
     setEditingAppraisal(null);
-    setFormData({
-      client_id: '',
-      property_address: '',
-      property_city: '',
-      property_state: 'TX',
-      property_zip: '',
-      loss_date: '',
-      loss_type: '',
-      notes: ''
-    });
+    setClientForm(emptyClient);
+    setAppraisalForm(emptyAppraisal);
+    setClientMode('new');
+    setShowDocUploader(false);
   };
 
   const getStatusBadge = (status) => {
-    const statusMap = {
-      draft: 'badge-pending',
-      demand_sent: 'badge-in-progress',
-      demand_signed: 'badge-in-progress',
-      submitted_to_carrier: 'badge-in-progress',
-      carrier_appraiser_selected: 'badge-in-progress',
-      inspection_scheduled: 'badge-in-progress',
-      inspection_completed: 'badge-in-progress',
-      estimate_generated: 'badge-in-progress',
-      completed: 'badge-completed',
-      cancelled: 'badge-cancelled'
+    const map = {
+      draft: 'badge-pending', demand_sent: 'badge-in-progress', demand_signed: 'badge-in-progress',
+      submitted_to_carrier: 'badge-in-progress', carrier_appraiser_selected: 'badge-in-progress',
+      inspection_scheduled: 'badge-in-progress', inspection_completed: 'badge-in-progress',
+      estimate_generated: 'badge-in-progress', completed: 'badge-completed', cancelled: 'badge-cancelled'
     };
-    
-    return statusMap[status] || 'badge-pending';
+    return map[status] || 'badge-pending';
   };
 
   const formatStatus = (status) => {
     if (!status) return 'Unknown';
-    return status.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+    return status.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
   };
 
-  const filteredAppraisals = appraisals.filter(appraisal => {
-    const searchLower = searchTerm.toLowerCase();
+  const filteredAppraisals = appraisals.filter(a => {
+    const s = searchTerm.toLowerCase();
     return (
-      appraisal.property_address?.toLowerCase().includes(searchLower) ||
-      appraisal.first_name?.toLowerCase().includes(searchLower) ||
-      appraisal.last_name?.toLowerCase().includes(searchLower) ||
-      appraisal.status?.toLowerCase().includes(searchLower)
+      a.property_address?.toLowerCase().includes(s) ||
+      a.first_name?.toLowerCase().includes(s) ||
+      a.last_name?.toLowerCase().includes(s) ||
+      a.status?.toLowerCase().includes(s)
     );
   });
 
   if (loading) {
     return (
       <div className="container">
-        <div className="loading">
-          <div className="spinner"></div>
-        </div>
+        <div className="loading"><div className="spinner"></div></div>
       </div>
     );
   }
@@ -217,14 +267,18 @@ function Appraisals() {
                   <td>{new Date(appraisal.created_at).toLocaleDateString()}</td>
                   <td>
                     <div style={{ display: 'flex', gap: '8px' }}>
-                      <button 
-                        className="btn btn-secondary" 
+                      <button
+                        className="btn btn-secondary"
                         onClick={() => handleEdit(appraisal)}
                         style={{ padding: '6px 12px', fontSize: '13px' }}
                       >
                         Edit
                       </button>
-                      <Link to={`/appraisals/${appraisal.id}`} className="btn btn-primary" style={{ padding: '6px 12px', fontSize: '13px' }}>
+                      <Link
+                        to={`/appraisals/${appraisal.id}`}
+                        className="btn btn-primary"
+                        style={{ padding: '6px 12px', fontSize: '13px' }}
+                      >
                         View Details
                       </Link>
                     </div>
@@ -238,114 +292,240 @@ function Appraisals() {
 
       {showModal && (
         <div className="modal-overlay" onClick={handleCloseModal}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal"
+            onClick={(e) => e.stopPropagation()}
+            style={{ maxWidth: '640px', maxHeight: '90vh', overflowY: 'auto' }}
+          >
             <div className="modal-header">
-              <h2 className="modal-title">{editingAppraisal ? 'Edit Appraisal' : 'Create New Appraisal'}</h2>
-              <button onClick={handleCloseModal} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer' }}>×</button>
+              <h2 className="modal-title">
+                {editingAppraisal ? 'Edit Appraisal' : 'Create New Appraisal'}
+              </h2>
+              <button
+                onClick={handleCloseModal}
+                style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer' }}
+              >
+                ×
+              </button>
             </div>
+
+            {!editingAppraisal && (
+              <>
+                <div style={{
+                  background: 'var(--background)', borderRadius: '8px',
+                  border: '1px solid var(--border-color)', padding: '12px 16px',
+                  marginBottom: '20px'
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: showDocUploader ? '14px' : '0' }}>
+                    <div>
+                      <p style={{ fontWeight: 600, fontSize: '14px', margin: 0 }}>📄 Upload Carrier Document</p>
+                      <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: 0 }}>
+                        Auto-fill from a carrier PDF — claim #, insured name, address, DOL
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className={showDocUploader ? 'btn btn-secondary' : 'btn btn-primary'}
+                      style={{ fontSize: '13px', padding: '6px 14px', whiteSpace: 'nowrap' }}
+                      onClick={() => setShowDocUploader(!showDocUploader)}
+                    >
+                      {showDocUploader ? 'Hide' : 'Upload Doc'}
+                    </button>
+                  </div>
+                  {showDocUploader && (
+                    <CarrierDocUploader
+                      compact
+                      onApply={(extracted) => handleDocParsed(extracted)}
+                    />
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', gap: '8px', marginBottom: '20px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setClientMode('new')}
+                    style={{
+                      flex: 1, padding: '8px', borderRadius: '6px', cursor: 'pointer',
+                      border: clientMode === 'new' ? '2px solid var(--primary-color)' : '1px solid var(--border-color)',
+                      background: clientMode === 'new' ? 'rgba(59,130,246,0.06)' : 'white',
+                      fontWeight: clientMode === 'new' ? 600 : 400,
+                      color: clientMode === 'new' ? 'var(--primary-color)' : 'inherit',
+                      fontSize: '13px'
+                    }}
+                  >
+                    + New Client
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setClientMode('existing')}
+                    style={{
+                      flex: 1, padding: '8px', borderRadius: '6px', cursor: 'pointer',
+                      border: clientMode === 'existing' ? '2px solid var(--primary-color)' : '1px solid var(--border-color)',
+                      background: clientMode === 'existing' ? 'rgba(59,130,246,0.06)' : 'white',
+                      fontWeight: clientMode === 'existing' ? 600 : 400,
+                      color: clientMode === 'existing' ? 'var(--primary-color)' : 'inherit',
+                      fontSize: '13px'
+                    }}
+                  >
+                    Select Existing Client
+                  </button>
+                </div>
+              </>
+            )}
+
             <form onSubmit={handleSubmit}>
-              <div className="form-group">
-                <label className="form-label">Client *</label>
-                <select 
-                  className="form-select" 
-                  value={formData.client_id}
-                  onChange={(e) => setFormData({ ...formData, client_id: e.target.value })}
-                  required
-                >
-                  <option value="">Select a client</option>
-                  {clients.map(client => (
-                    <option key={client.id} value={client.id}>
-                      {client.first_name} {client.last_name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Property Address *</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  value={formData.property_address}
-                  onChange={(e) => setFormData({ ...formData, property_address: e.target.value })}
-                  required
-                />
-              </div>
-
-              <div className="grid-3">
+              {!editingAppraisal && clientMode === 'existing' && (
                 <div className="form-group">
-                  <label className="form-label">City *</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={formData.property_city}
-                    onChange={(e) => setFormData({ ...formData, property_city: e.target.value })}
-                    required
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">State</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={formData.property_state}
-                    onChange={(e) => setFormData({ ...formData, property_state: e.target.value })}
-                    maxLength="2"
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">ZIP Code *</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={formData.property_zip}
-                    onChange={(e) => setFormData({ ...formData, property_zip: e.target.value })}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid-2">
-                <div className="form-group">
-                  <label className="form-label">Loss Date</label>
-                  <input
-                    type="date"
-                    className="form-input"
-                    value={formData.loss_date}
-                    onChange={(e) => setFormData({ ...formData, loss_date: e.target.value })}
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">Loss Type</label>
+                  <label className="form-label">Client *</label>
                   <select
                     className="form-select"
-                    value={formData.loss_type}
-                    onChange={(e) => setFormData({ ...formData, loss_type: e.target.value })}
+                    value={appraisalForm.client_id}
+                    onChange={(e) => setAppraisalForm({ ...appraisalForm, client_id: e.target.value })}
                   >
-                    <option value="">Select type</option>
-                    <option value="Fire">Fire</option>
-                    <option value="Water">Water</option>
-                    <option value="Wind/Hail">Wind/Hail</option>
-                    <option value="Hurricane">Hurricane</option>
-                    <option value="Flood">Flood</option>
-                    <option value="Other">Other</option>
+                    <option value="">Select a client</option>
+                    {clients.map(c => (
+                      <option key={c.id} value={c.id}>{c.first_name} {c.last_name}</option>
+                    ))}
                   </select>
+                </div>
+              )}
+
+              {!editingAppraisal && clientMode === 'new' && (
+                <div style={{
+                  background: '#f8fafc', borderRadius: '8px',
+                  border: '1px solid var(--border-color)', padding: '16px', marginBottom: '20px'
+                }}>
+                  <p style={{ fontWeight: 600, fontSize: '14px', marginBottom: '14px', color: 'var(--text-secondary)' }}>
+                    INSURED / CLIENT INFO
+                  </p>
+                  <div className="grid-2">
+                    <div className="form-group">
+                      <label className="form-label">First Name *</label>
+                      <input className="form-input" value={clientForm.first_name}
+                        onChange={(e) => setClientForm({ ...clientForm, first_name: e.target.value })} />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Last Name *</label>
+                      <input className="form-input" value={clientForm.last_name}
+                        onChange={(e) => setClientForm({ ...clientForm, last_name: e.target.value })} />
+                    </div>
+                  </div>
+                  <div className="grid-2">
+                    <div className="form-group">
+                      <label className="form-label">Email</label>
+                      <input type="email" className="form-input" value={clientForm.email}
+                        onChange={(e) => setClientForm({ ...clientForm, email: e.target.value })} />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Phone</label>
+                      <input className="form-input" value={clientForm.phone}
+                        onChange={(e) => setClientForm({ ...clientForm, phone: e.target.value })} />
+                    </div>
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Street Address</label>
+                    <input className="form-input" value={clientForm.address}
+                      onChange={(e) => setClientForm({ ...clientForm, address: e.target.value })} />
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: '12px' }}>
+                    <div className="form-group">
+                      <label className="form-label">City</label>
+                      <input className="form-input" value={clientForm.city}
+                        onChange={(e) => setClientForm({ ...clientForm, city: e.target.value })} />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">State</label>
+                      <input className="form-input" value={clientForm.state} maxLength="2"
+                        onChange={(e) => setClientForm({ ...clientForm, state: e.target.value })} />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">ZIP</label>
+                      <input className="form-input" value={clientForm.zip_code}
+                        onChange={(e) => setClientForm({ ...clientForm, zip_code: e.target.value })} />
+                    </div>
+                  </div>
+                  <div className="grid-2">
+                    <div className="form-group">
+                      <label className="form-label">Claim #</label>
+                      <input className="form-input" value={clientForm.claim_number}
+                        onChange={(e) => setClientForm({ ...clientForm, claim_number: e.target.value })} />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Policy #</label>
+                      <input className="form-input" value={clientForm.policy_number}
+                        onChange={(e) => setClientForm({ ...clientForm, policy_number: e.target.value })} />
+                    </div>
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Insurance Company</label>
+                    <input className="form-input" value={clientForm.insurance_company}
+                      onChange={(e) => setClientForm({ ...clientForm, insurance_company: e.target.value })} />
+                  </div>
+                </div>
+              )}
+
+              <div style={{
+                background: '#f8fafc', borderRadius: '8px',
+                border: '1px solid var(--border-color)', padding: '16px', marginBottom: '20px'
+              }}>
+                <p style={{ fontWeight: 600, fontSize: '14px', marginBottom: '14px', color: 'var(--text-secondary)' }}>
+                  APPRAISAL / LOSS INFO
+                </p>
+
+                <div className="form-group">
+                  <label className="form-label">Property Address</label>
+                  <input className="form-input" value={appraisalForm.property_address}
+                    placeholder={clientMode === 'new' ? 'Same as client address if left blank' : ''}
+                    onChange={(e) => setAppraisalForm({ ...appraisalForm, property_address: e.target.value })} />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: '12px' }}>
+                  <div className="form-group">
+                    <label className="form-label">City</label>
+                    <input className="form-input" value={appraisalForm.property_city}
+                      onChange={(e) => setAppraisalForm({ ...appraisalForm, property_city: e.target.value })} />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">State</label>
+                    <input className="form-input" value={appraisalForm.property_state} maxLength="2"
+                      onChange={(e) => setAppraisalForm({ ...appraisalForm, property_state: e.target.value })} />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">ZIP</label>
+                    <input className="form-input" value={appraisalForm.property_zip}
+                      onChange={(e) => setAppraisalForm({ ...appraisalForm, property_zip: e.target.value })} />
+                  </div>
+                </div>
+
+                <div className="grid-2">
+                  <div className="form-group">
+                    <label className="form-label">Date of Loss (DOL)</label>
+                    <input type="date" className="form-input" value={appraisalForm.loss_date}
+                      onChange={(e) => setAppraisalForm({ ...appraisalForm, loss_date: e.target.value })} />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Loss Type</label>
+                    <select className="form-select" value={appraisalForm.loss_type}
+                      onChange={(e) => setAppraisalForm({ ...appraisalForm, loss_type: e.target.value })}>
+                      <option value="">Select type</option>
+                      <option value="Fire">Fire</option>
+                      <option value="Water">Water</option>
+                      <option value="Wind/Hail">Wind/Hail</option>
+                      <option value="Hurricane">Hurricane</option>
+                      <option value="Flood">Flood</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Notes</label>
+                  <textarea className="form-textarea" value={appraisalForm.notes}
+                    onChange={(e) => setAppraisalForm({ ...appraisalForm, notes: e.target.value })} />
                 </div>
               </div>
 
-              <div className="form-group">
-                <label className="form-label">Notes</label>
-                <textarea
-                  className="form-textarea"
-                  value={formData.notes}
-                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                ></textarea>
-              </div>
-
-              <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '24px' }}>
+              <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
                 <button type="button" className="btn btn-secondary" onClick={handleCloseModal}>
                   Cancel
                 </button>
